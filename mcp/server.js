@@ -1089,14 +1089,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   const progressToken = request.params?.meta?.progressToken || null;
 
-  if (name === "solve_captcha" && (!args?.apiKey)) {
-    const envKey = process.env.CAPTCHA_API_KEY;
-    if (envKey) {
-      args = { ...(args || {}), apiKey: envKey };
-    }
-  }
-
-  const result = await sendToolCall(name, args || {}, progressToken);
+  const captchaAutoKey = name === "solve_captcha" && process.env.CAPTCHA_API_KEY && !args?.apiKey
+    ? process.env.CAPTCHA_API_KEY
+    : null;
+  const result = await sendToolCall(name, captchaAutoKey ? { ...(args || {}), apiKey: captchaAutoKey } : (args || {}), progressToken);
 
   if (result.error) {
     logError("Tool call returned error", { name, error: result.error });
