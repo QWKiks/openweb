@@ -73,6 +73,7 @@ function logError(...args) {
 import { TOOLS } from './tools.js';
 import { WorkflowEngine } from './workflow-engine.js';
 import { COMPOSITE_TOOLS, COMPOSITE_WORKFLOWS } from './composites.js';
+import { ThinkingSubagent } from './thinking-subagent.js';
 
 const READ_ONLY_TOOLS = new Set([
   "snapshot", "screenshot", "get_markdown", "get_text", "get_element_bounds",
@@ -692,7 +693,8 @@ for (const toolName of CORE_TOOL_NAMES) {
   if (t) registeredTools.set(toolName, t);
 }
 
-const workflowEngine = new WorkflowEngine(sendToolCall);
+const thinkingSubagent = new ThinkingSubagent(server);
+const workflowEngine = new WorkflowEngine(sendToolCall, thinkingSubagent);
 for (const tool of COMPOSITE_TOOLS) {
   registeredTools.set(tool.name, tool);
 }

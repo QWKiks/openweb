@@ -1,24 +1,28 @@
 /**
- * Workflow Engine — deterministic subagents without LLM.
+ * Workflow Engine — subagent executor.
  *
- * Each workflow is a sequence of steps. Each step = one tool call
- * with retry/fallback/condition logic. Zero external API costs.
+ * Two modes:
+ *   1. Deterministic (no LLM) — step sequence with retry/fallback
+ *   2. Thinking (with LLM) — asks the host model for help on uncertain steps
+ *
+ * Zero extra API cost: the "thinking" mode uses MCP createMessage,
+ * which routes back to the same LLM that called the composite tool.
  *
  * Architecture:
  *   Model → composite_tool("smart_fill", {url, fields})
  *     → WorkflowEngine.run(workflow)
  *       → step 1: navigate
- *       → step 2: snapshot (get @e refs)
- *       → step 3: fill field 1 (ref match)
- *       → step 4: fill field 2 (ref match)
- *       → step 5: click submit
- *       → step 6: wait navigation
+ *       → step 2: snapshot → if refs unclear → thinkingSubagent.ask()
+ *       → step 3: fill field 1 (ref match or LLM-identified)
+ *       → step 4: fill field 2
+ *       → step 5: click submit (LLM-identified if needed)
  *     → {success, fields_filled: 2, url: "..."}
  */
 
 export class WorkflowEngine {
-  constructor(sendToolCall) {
+  constructor(sendToolCall, thinkingSubagent = null) {
     this.sendToolCall = sendToolCall;
+    this.thinking = thinkingSubagent;
   }
 
   async run(workflow, vars = {}) {
@@ -79,7 +83,17 @@ export class WorkflowEngine {
         }
 
         if (step.action === "fill_by_ref") {
-          const matched = this.matchRef(context.refs, step.field, step.matchBy);
+          let matched = this.matchRef(context.refs, step.field, step.matchBy);
+
+          if (!matched && this.thinking?.supported && context.lastSnapshot) {
+            const fields = {};
+            fields[step.field] = args.value || "";
+            const ai = await this.thinking.identifyFields(context.lastSnapshot, fields);
+            if (ai.answer?.[step.field]) {
+              matched = { ref: ai.answer[step.field], name: step.field, method: "llm" };
+            }
+          }
+
           if (!matched) {
             if (step.optional) return { success: true, skipped: true, reason: "ref not found, optional" };
             lastError = `No ref found for field "${step.field}"`;
@@ -100,11 +114,19 @@ export class WorkflowEngine {
           }
 
           if (res.error) { lastError = res.error; continue; }
-          return { success: true, filled: step.field, method: "fill" };
+          return { success: true, filled: step.field, method: matched.method === "llm" ? "fill+llm" : "fill" };
         }
 
         if (step.action === "click_ref") {
-          const matched = this.matchRef(context.refs, step.field, step.matchBy);
+          let matched = this.matchRef(context.refs, step.field, step.matchBy);
+
+          if (!matched && this.thinking?.supported && context.lastSnapshot) {
+            const ai = await this.thinking.identifySubmitButton(context.lastSnapshot);
+            if (ai.answer?.ref) {
+              matched = { ref: ai.answer.ref, name: ai.answer.text || step.field, method: "llm" };
+            }
+          }
+
           if (!matched) {
             if (step.fallbackSelector) {
               const res = await this.sendToolCall("click", { selector: step.fallbackSelector });
@@ -119,7 +141,7 @@ export class WorkflowEngine {
           if (step.mode) clickArgs.mode = step.mode;
           const res = await this.sendToolCall("click", clickArgs);
           if (res.error) { lastError = res.error; continue; }
-          return { success: true, clicked: step.field, method: "ref" };
+          return { success: true, clicked: step.field, method: matched.method === "llm" ? "click+llm" : "ref" };
         }
 
         if (step.action === "wait") {
