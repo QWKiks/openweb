@@ -1,0 +1,49 @@
+# TODO — OpenWeb
+
+## Critical (Must Fix)
+
+- [ ] **C1**: Fix `const` reassignment crash in `solve_captcha` auto-injection (`mcp/server.js:1095`)
+- [ ] **C2**: Fix SSE transport singleton — use `Map<sessionId, transport>` (`mcp/server.js:1198`)
+- [ ] **C3**: Fix JS injection via `scrape_table` selector (`mcp/composites.js:178`)
+- [ ] **C4**: Fix `handleToolCall` not awaited in `ws-client.js:160`
+- [ ] **C5**: Fix `recordToolResult` not recording tool name (`lib/recorder.js:41`)
+- [ ] **C6**: Fix CSS injection in `semantic-selector.js:12`
+- [ ] **C7**: Fix `context.currentUrl` never set — dead `url_contains` condition (`mcp/workflow-engine.js`)
+- [ ] **C8**: Remove dead REPL code in `daemon.js:564-712`
+- [ ] **C9**: Fix `close_tab` — add confirmation guard in extension
+
+## Medium (Should Fix)
+
+- [ ] **M1**: Fix `wait.js` ↔ `network.js` Network.enable/disable conflict
+- [ ] **M2**: Fix `dialog.js` global listener leak — remove on tab switch
+- [ ] **M3**: Fix `snapshot-refs.js` global refMap — scope per tab
+- [ ] **M4**: Fix `click.js`/`humanize.js` lastMouseX/Y state per tab
+- [ ] **M5**: Add composite-level timeout in WorkflowEngine
+- [ ] **M6**: Fix `thinking-subagent` double snapshot tree inclusion
+- [ ] **M7**: Fix `matchRef` redundant fallback loop
+- [ ] **M8**: Fix `auth_and_extract` hardcoded field names
+- [ ] **M9**: Fix `multi_tab_extract` claim vs sequential reality
+- [ ] **M10**: Add `idempotencyCache` TTL eviction
+- [ ] **M11**: Add `subscribers` cleanup on disconnect
+- [ ] **M12**: Fix REPL timeout leaking `extActiveRequests`
+- [ ] **M13**: Fix `setInterval` timers not cleared on shutdown
+- [ ] **M14**: Fix `tab-manager.js` `tabIds: tabId` → `tabIds: [tabId]`
+- [ ] **M15**: Fix `coverpage.js` reloads page — use existing state
+- [ ] **M16**: Fix `fill.js`/`form-fill.js` React/Vue value setters
+- [ ] **M17**: Fix `thinking-subagent.js` greedy JSON regex
+- [ ] **M18**: Fix `thinking-subagent.js` missing timeout on createMessage
+
+## Low (Nice to Have)
+
+- [ ] **L1**: Extract shared `getCSSSelector` to lib/
+- [ ] **L2**: Fix `snapshot-refs.js` hash collision — use longer hash
+- [ ] **L3**: Add `refMap` cleanup on `beginSnapshot()`
+- [ ] **L4**: Add `message-validator.js` field length limits
+- [ ] **L5**: Add concurrency guard on `cdp.js` `attach()`
+- [ ] **L6**: Wrap `ws.send()` in try/catch in daemon
+- [ ] **L7**: Fix `recorder.js` — remove unused `mkdirSync`, add error handler
+- [ ] **L8**: Add `discover_tools` enum "composites" to tools.js
+- [ ] **L9**: Fix `close_tab` confirmation on stdio transport
+- [ ] **L10**: Fix `snapshot.js` beginSnapshot cleanup on error
+- [ ] **L11**: Fix `navigate.js` waitForLoad timeout handling
+- [ ] **L12**: Fix `select-autocomplete.js` delay and dropdown detection
