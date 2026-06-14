@@ -67,8 +67,6 @@ export class WaitTool {
     let idleSince = 0;
     let lastPendingCount = -1;
 
-    try { await sendCommand("Network.enable"); } catch {}
-
     // warm-up: wait a tick for PerformanceObserver/readyState to settle
     await new Promise((r) => setTimeout(r, 100));
 
@@ -111,7 +109,6 @@ export class WaitTool {
       if (totalPending === 0) {
         idleSince += intervalMs;
         if (idleSince >= idleTimeMs) {
-          try { await sendCommand("Network.disable"); } catch {}
           return { success: true, networkIdle: true, waitedMs: i * intervalMs, domStable: state.domStable };
         }
       } else {
@@ -121,8 +118,6 @@ export class WaitTool {
 
       await new Promise((r) => setTimeout(r, intervalMs));
     }
-
-    try { await sendCommand("Network.disable"); } catch {}
 
     return {
       success: false, timeout: true, waitedMs: timeout,

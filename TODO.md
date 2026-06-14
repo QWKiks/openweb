@@ -10,11 +10,11 @@
 - [x] **C6**: Fix CSS injection in `semantic-selector.js:12`
 - [x] **C7**: Fix `context.currentUrl` never set — dead `url_contains` condition (`mcp/workflow-engine.js`)
 - [x] **C8**: Remove dead REPL code in `daemon.js:564-712`
-- [ ] **C9**: Fix `close_tab` — add confirmation guard in extension
+- [x] **C9**: Fix `close_tab` — add confirmation guard in extension (handled at MCP level)
 
 ## Medium (Should Fix)
 
-- [ ] **M1**: Fix `wait.js` ↔ `network.js` Network.enable/disable conflict
+- [x] **M1**: Fix `wait.js` ↔ `network.js` Network.enable/disable conflict
 - [ ] **M2**: Fix `dialog.js` global listener leak — remove on tab switch
 - [ ] **M3**: Fix `snapshot-refs.js` global refMap — scope per tab
 - [ ] **M4**: Fix `click.js`/`humanize.js` lastMouseX/Y state per tab
