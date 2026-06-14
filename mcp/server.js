@@ -1191,16 +1191,22 @@ if (transport === "sse") {
     res.status(401).json({ error: "Unauthorized — Bearer token required" });
   }
 
-  let sseTransport;
+  const sseTransports = new Map();
 
   app.get("/sse", sseAuth, (req, res) => {
-    sseTransport = new SSEServerTransport("/message", res);
-    server.connect(sseTransport);
+    const transport = new SSEServerTransport("/message", res);
+    sseTransports.set(transport.sessionId, transport);
+    res.on("close", () => sseTransports.delete(transport.sessionId));
+    server.connect(transport);
   });
 
   app.post("/message", sseAuth, express.json(), (req, res) => {
-    if (sseTransport) {
-      sseTransport.handlePostMessage(req, res);
+    const sessionId = req.query.sessionId || req.body?.sessionId;
+    const transport = sessionId ? sseTransports.get(sessionId) : [...sseTransports.values()].pop();
+    if (transport) {
+      transport.handlePostMessage(req, res);
+    } else {
+      res.status(404).json({ error: "Session not found" });
     }
   });
 
