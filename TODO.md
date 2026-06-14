@@ -7,7 +7,7 @@
 - [x] **C3**: Fix JS injection via `scrape_table` selector (`mcp/composites.js:178`)
 - [x] **C4**: Fix `handleToolCall` not awaited in `ws-client.js:160`
 - [x] **C5**: Fix `recordToolResult` not recording tool name (`lib/recorder.js:41`)
-- [ ] **C6**: Fix CSS injection in `semantic-selector.js:12`
+- [x] **C6**: Fix CSS injection in `semantic-selector.js:12`
 - [ ] **C7**: Fix `context.currentUrl` never set — dead `url_contains` condition (`mcp/workflow-engine.js`)
 - [ ] **C8**: Remove dead REPL code in `daemon.js:564-712`
 - [ ] **C9**: Fix `close_tab` — add confirmation guard in extension
