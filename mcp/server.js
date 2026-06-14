@@ -650,7 +650,21 @@ const server = new Server(
 
 You are connected to a browser via OpenWeb. Follow this workflow for reliable automation:
 
-## Core Workflow (ALWAYS follow this order)
+## Composite Tools (PREFER these over atomic calls)
+
+Composite tools run multiple steps in ONE call — faster and cheaper:
+
+- **smart_fill(url, fields, submitSelector?)** — navigate + snapshot + fill all fields + submit. Use for ANY form fill. Example: smart_fill({url: "https://site.com/form", fields: {email: "x@y.com", password: "123"}})
+- **login_flow(url, username, password)** — full login flow with auto-detection of fields. Use for authentication.
+- **scrape_table(url, selector?, format?)** — extract table data as JSON/CSV. Use when you need structured data from a table.
+- **multi_tab_extract(urls, extractMode?)** — open multiple URLs, extract content from each in parallel. Use for research/comparison.
+- **form_wizard(url, steps)** — multi-step form wizard with pagination. Each step has fields + next button.
+- **search_extract(url, query)** — search page → fill query → extract results. Works with any site search.
+- **auth_and_extract(loginUrl, username, password, targetUrl)** — login then extract from protected page.
+
+IMPORTANT: When the user asks to fill a form, login, scrape a table, or open multiple pages — use the matching composite tool. Do NOT chain atomic navigate/snapshot/click/fill calls manually.
+
+## Core Workflow (for non-composite tasks)
 
 1. **navigate(url)** — open the target URL
 2. **snapshot()** — capture accessibility tree, get @e refs
@@ -659,6 +673,7 @@ You are connected to a browser via OpenWeb. Follow this workflow for reliable au
 
 ## Key Rules
 
+- **First choice**: Use composite tools (smart_fill, login_flow, etc.) when available
 - Run **snapshot() FIRST** on every new page — it returns stable @e refs
 - Use @e refs for click/fill (e.g. @e12), not CSS selectors
 - If click(@eN) fails → try click(@eN, physical: true)
@@ -666,7 +681,8 @@ You are connected to a browser via OpenWeb. Follow this workflow for reliable au
 - Call dismiss_overlay() after navigate to clear cookie banners / modals
 - Prefer get_markdown over get_text for structured content
 - Call wait(network_idle) after form submits
-- All 56+ tools are available — just call them by name`,
+- All 56+ tools are available — just call them by name
+- Call discover_tools("composites") to see full schemas for composite tools`,
   }
 );
 
