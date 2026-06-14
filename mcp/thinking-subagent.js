@@ -101,22 +101,16 @@ Return the data as JSON matching this schema: ${JSON.stringify(schema)}`;
   }
 
   buildPrompt(context) {
-    const parts = [
+    return [
       "You are a browser automation assistant helping identify elements on a page.",
       "You receive accessibility tree snapshots and must answer questions about them.",
       "Always reply with SHORT JSON responses. No explanations, no markdown, just JSON.",
-    ];
-
-    if (context.snapshotTree) {
-      parts.push(`\nCurrent page snapshot:\n${context.snapshotTree.slice(0, 3000)}`);
-    }
-
-    return parts.join("\n");
+    ].join("\n");
   }
 
   parseAnswer(text) {
     try {
-      const jsonMatch = text.match(/\{[\s\S]*\}/);
+      const jsonMatch = text.match(/\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/);
       if (jsonMatch) return JSON.parse(jsonMatch[0]);
       return text.trim();
     } catch {

@@ -19,7 +19,7 @@
 - [ ] **M3**: Fix `snapshot-refs.js` global refMap — scope per tab
 - [ ] **M4**: Fix `click.js`/`humanize.js` lastMouseX/Y state per tab
 - [x] **M5**: Add composite-level timeout in WorkflowEngine
-- [ ] **M6**: Fix `thinking-subagent` double snapshot tree inclusion
+- [x] **M6**: Fix `thinking-subagent` double snapshot tree inclusion
 - [ ] **M7**: Fix `matchRef` redundant fallback loop
 - [ ] **M8**: Fix `auth_and_extract` hardcoded field names
 - [ ] **M9**: Fix `multi_tab_extract` claim vs sequential reality
@@ -30,7 +30,7 @@
 - [ ] **M14**: Fix `tab-manager.js` `tabIds: tabId` → `tabIds: [tabId]`
 - [ ] **M15**: Fix `coverpage.js` reloads page — use existing state
 - [ ] **M16**: Fix `fill.js`/`form-fill.js` React/Vue value setters
-- [ ] **M17**: Fix `thinking-subagent.js` greedy JSON regex
+- [x] **M17**: Fix `thinking-subagent.js` greedy JSON regex
 - [ ] **M18**: Fix `thinking-subagent.js` missing timeout on createMessage
 
 ## Low (Nice to Have)
