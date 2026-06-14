@@ -172,6 +172,13 @@ const CORE_TOOL_NAMES = new Set([
 let ws = null;
 const pendingCalls = new Map();
 const idempotencyCache = new Map();
+const IDEMPOTENCY_TTL_MS = 300000;
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of idempotencyCache) {
+    if (now - entry.ts > IDEMPOTENCY_TTL_MS) idempotencyCache.delete(key);
+  }
+}, 60000);
 let reconnectTimer = null;
 let reconnectDelay = 1000;
 const MAX_RECONNECT_DELAY = 30000;
@@ -812,9 +819,11 @@ server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({
 }));
 
 const subscribers = new Set();
+const MAX_SUBSCRIBERS = 100;
 
 server.setRequestHandler(SubscribeRequestSchema, async (request) => {
   logInfo("Resource subscribe request", { uri: request.params.uri });
+  if (subscribers.size >= MAX_SUBSCRIBERS) subscribers.clear();
   subscribers.add(request.params.uri);
   return {};
 });
@@ -1081,7 +1090,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const cached = idempotencyCache.get(args.idempotencyKey);
     if (cached) {
       logInfo("Idempotency cache hit", { name, key: args.idempotencyKey.substring(0, 8) });
-      return cached;
+      return cached.result;
     }
   }
 
@@ -1116,7 +1125,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         suggestedNextTool: "click or fill with @e refs from this snapshot",
       },
     };
-    if (args?.idempotencyKey) idempotencyCache.set(args.idempotencyKey, snapshotResult);
+    if (args?.idempotencyKey) idempotencyCache.set(args.idempotencyKey, { ts: Date.now(), result: snapshotResult });
     return snapshotResult;
   }
 
@@ -1132,7 +1141,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         pageTitle: data.pageTitle,
       },
     };
-    if (args?.idempotencyKey) idempotencyCache.set(args.idempotencyKey, screenshotResult);
+    if (args?.idempotencyKey) idempotencyCache.set(args.idempotencyKey, { ts: Date.now(), result: screenshotResult });
     return screenshotResult;
   }
 
@@ -1145,7 +1154,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         format: "pdf",
       },
     };
-    if (args?.idempotencyKey) idempotencyCache.set(args.idempotencyKey, pdfResult);
+    if (args?.idempotencyKey) idempotencyCache.set(args.idempotencyKey, { ts: Date.now(), result: pdfResult });
     return pdfResult;
   }
 
@@ -1166,7 +1175,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   const output = successResult(text, structured);
 
-  if (args?.idempotencyKey) idempotencyCache.set(args.idempotencyKey, output);
+  if (args?.idempotencyKey) idempotencyCache.set(args.idempotencyKey, { ts: Date.now(), result: output });
 
   return output;
 });

@@ -21,22 +21,22 @@ const RATE_LIMIT_MAX_BURST = 20;
                                                                                                
 const rateLimits = new Map();
 
-                                                        
-setInterval(() => {
+const cleanupIntervals = [];
+
+cleanupIntervals.push(setInterval(() => {
   const now = Date.now();
   for (const [ip, rl] of rateLimits) {
     if (now > rl.reset) rateLimits.delete(ip);
   }
-}, 300000);
+}, 300000));
 
-                                                                                           
 const recentNonces = new Map();
-setInterval(() => {
+cleanupIntervals.push(setInterval(() => {
   const now = Date.now();
   for (const [nonce, expireTime] of recentNonces) {
     if (now > expireTime) recentNonces.delete(nonce);
   }
-}, 10000); 
+}, 10000));
 
 function isOriginAllowed(origin, roleHint) {
   if (!origin || origin === "null") return true; 
@@ -147,7 +147,7 @@ function pickExtension(browserId = null) {
 const extensionHeartbeats = new Map();
 const STALE_THRESHOLD_MS = 45000;
 
-setInterval(() => {
+cleanupIntervals.push(setInterval(() => {
   const now = Date.now();
   for (const [ws, lastBeat] of extensionHeartbeats) {
     if (now - lastBeat > STALE_THRESHOLD_MS) {
@@ -162,7 +162,7 @@ setInterval(() => {
       try { ws.close(4002, "Stale — no heartbeat"); } catch {}
     }
   }
-}, 15000);
+}, 15000));
 
 
 
@@ -714,7 +714,7 @@ healthServer.listen(PORT + 1, BIND_HOST || "127.0.0.1", () => {
 function gracefulShutdown(signal) {
   log.info("shutting down gracefully", { signal });
 
-  
+  for (const id of cleanupIntervals) clearInterval(id);
 
   stopSession();
 
