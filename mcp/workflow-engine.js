@@ -26,9 +26,19 @@ export class WorkflowEngine {
   }
 
   async run(workflow, vars = {}) {
+    const timeoutMs = vars._timeout || 120000;
     const context = { ...vars, refs: {}, steps: [], startTime: Date.now() };
+    const deadline = context.startTime + timeoutMs;
 
     for (let i = 0; i < workflow.steps.length; i++) {
+      if (Date.now() > deadline) {
+        return {
+          success: false,
+          error: `Workflow timed out after ${Math.round(timeoutMs / 1000)}s at step ${i} (${workflow.steps[i]?.name})`,
+          steps: context.steps,
+          durationMs: Date.now() - context.startTime,
+        };
+      }
       const step = workflow.steps[i];
       context.currentStep = i;
 

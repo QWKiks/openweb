@@ -18,7 +18,7 @@
 - [ ] **M2**: Fix `dialog.js` global listener leak — remove on tab switch
 - [ ] **M3**: Fix `snapshot-refs.js` global refMap — scope per tab
 - [ ] **M4**: Fix `click.js`/`humanize.js` lastMouseX/Y state per tab
-- [ ] **M5**: Add composite-level timeout in WorkflowEngine
+- [x] **M5**: Add composite-level timeout in WorkflowEngine
 - [ ] **M6**: Fix `thinking-subagent` double snapshot tree inclusion
 - [ ] **M7**: Fix `matchRef` redundant fallback loop
 - [ ] **M8**: Fix `auth_and_extract` hardcoded field names
