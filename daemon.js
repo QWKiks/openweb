@@ -103,6 +103,8 @@ const extBrowserId = new Map();
                                               
 const pendingResults = new Map();
 
+const requestToName = new Map();
+
                                                                     
 const requestToExtension = new Map();
 
@@ -373,6 +375,7 @@ wss.on("connection", (ws, req) => {
 
           targetExt.send(rawText);
           recordToolCall(msg);
+          requestToName.set(rid, msg.payload?.name || "unknown");
           log.info("forwarding tool call to extension", { name: msg.payload?.name, requestId: rid });
 
           
@@ -440,7 +443,8 @@ wss.on("connection", (ws, req) => {
 
         
 
-        recordToolResult(msg);
+        recordToolResult(msg, requestToName.get(rid));
+        requestToName.delete(rid);
         if (pendingResults.has(rid)) {
           pendingResults.get(rid)(msg);
           pendingResults.delete(rid);
