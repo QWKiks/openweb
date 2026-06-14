@@ -4,7 +4,7 @@
 
 - [x] **C1**: Fix `const` reassignment crash in `solve_captcha` auto-injection (`mcp/server.js:1095`)
 - [x] **C2**: Fix SSE transport singleton — use `Map<sessionId, transport>` (`mcp/server.js:1198`)
-- [ ] **C3**: Fix JS injection via `scrape_table` selector (`mcp/composites.js:178`)
+- [x] **C3**: Fix JS injection via `scrape_table` selector (`mcp/composites.js:178`)
 - [ ] **C4**: Fix `handleToolCall` not awaited in `ws-client.js:160`
 - [ ] **C5**: Fix `recordToolResult` not recording tool name (`lib/recorder.js:41`)
 - [ ] **C6**: Fix CSS injection in `semantic-selector.js:12`

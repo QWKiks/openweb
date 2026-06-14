@@ -175,9 +175,11 @@ export const COMPOSITE_WORKFLOWS = {
       { name: "snapshot", action: "snapshot", args: { interactiveOnly: false } },
       { name: "extract", action: "evaluate", args: {
         code: `(function() {
-          const table = ${args.selector ? `document.querySelector('${args.selector}')` : 'document.querySelector("table")'};
+          const selector = arguments[0];
+          const maxRows = arguments[1];
+          const table = selector ? document.querySelector(selector) : document.querySelector("table");
           if (!table) return { error: "No table found" };
-          const rows = Array.from(table.querySelectorAll("tr")).slice(0, ${args.maxRows || 100});
+          const rows = Array.from(table.querySelectorAll("tr")).slice(0, maxRows);
           const headers = Array.from(rows[0]?.querySelectorAll("th, td") || []).map(c => c.textContent.trim());
           const data = rows.slice(1).map(row => {
             const cells = Array.from(row.querySelectorAll("td")).map(c => c.textContent.trim());
@@ -186,7 +188,7 @@ export const COMPOSITE_WORKFLOWS = {
             return obj;
           });
           return { headers, rows: data, count: data.length };
-        })()`,
+        })(${JSON.stringify(args.selector || null)}, ${args.maxRows || 100})`,
       }, outputKey: "table" },
     ],
   }),
