@@ -40,6 +40,10 @@ export class WorkflowEngine {
       const result = await this.execStep(step, context);
       context.steps.push({ step: i, name: step.name, ...result });
 
+      if (step.action === "navigate" && result.success && step.args?.url) {
+        context.currentUrl = step.args.url;
+      }
+
       if (!result.success && step.critical !== false) {
         return {
           success: false,
