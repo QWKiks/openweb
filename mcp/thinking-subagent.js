@@ -28,11 +28,15 @@ export class ThinkingSubagent {
 
     try {
       const systemPrompt = this.buildPrompt(context);
-      const response = await this.server.createMessage({
-        messages: [
-          { role: "user", content: { type: "text", text: `${systemPrompt}\n\n${prompt}` } }
-        ],
-      });
+      const timeoutMs = 15000;
+      const response = await Promise.race([
+        this.server.createMessage({
+          messages: [
+            { role: "user", content: { type: "text", text: `${systemPrompt}\n\n${prompt}` } }
+          ],
+        }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("createMessage timeout")), timeoutMs)),
+      ]);
 
       const text = response?.content?.text || "";
       return { answer: this.parseAnswer(text), raw: text, method: "llm" };

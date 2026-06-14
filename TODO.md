@@ -22,7 +22,7 @@
 - [x] **M6**: Fix `thinking-subagent` double snapshot tree inclusion
 - [x] **M7**: Fix `matchRef` redundant fallback loop
 - [x] **M8**: Fix `auth_and_extract` hardcoded field names
-- [ ] **M9**: Fix `multi_tab_extract` claim vs sequential reality
+- [ ] **M9**: Fix `multi_tab_extract` claim vs sequential reality (documentation fix)
 - [x] **M10**: Add `idempotencyCache` TTL eviction
 - [x] **M11**: Add `subscribers` cleanup on disconnect
 - [x] **M12**: Fix REPL timeout leaking `extActiveRequests`
@@ -31,7 +31,7 @@
 - [ ] **M15**: Fix `coverpage.js` reloads page — use existing state
 - [ ] **M16**: Fix `fill.js`/`form-fill.js` React/Vue value setters
 - [x] **M17**: Fix `thinking-subagent.js` greedy JSON regex
-- [ ] **M18**: Fix `thinking-subagent.js` missing timeout on createMessage
+- [x] **M18**: Fix `thinking-subagent.js` missing timeout on createMessage
 
 ## Low (Nice to Have)
 
