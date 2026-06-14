@@ -675,46 +675,9 @@ Commands:
       rl.prompt();
     });
     return; 
-
   }
-
-  
-
-  if (extensions.size === 0) {
-    console.log("No extension connected.");
-    rl.prompt();
-    return;
-  }
-
-  const rid = toolCall.requestId || String(++reqCounter);
-  if (!toolCall.requestId) toolCall.requestId = rid;
-
-  const resultPromise = new Promise((resolve) => {
-    pendingResults.set(rid, resolve);
-    setTimeout(() => { pendingResults.delete(rid); resolve({ payload: { error: "timeout" } }); }, 30000);
-  });
-
-  const targetExt = pickExtension();
-  if (targetExt) {
-    targetExt.send(JSON.stringify(toolCall));
-    requestToExtension.set(rid, targetExt);
-    const prev = extActiveRequests.get(targetExt) || 0;
-    extActiveRequests.set(targetExt, prev + 1);
-  } else {
-    console.log("No extension available.");
-    pendingResults.delete(rid);
-    rl.prompt();
-    return;
-  }
-
-  resultPromise.then((result) => {
-    const p = result.payload;
-    if (p.error) console.log(`✗ ERROR: ${p.error}`);
-    else console.log(`✓ OK:`, typeof p.data === "object" ? JSON.stringify(p.data, null, 2).slice(0, 2000) : p.data);
-    rl.prompt();
-  });
 });
-} 
+}
 
 const healthServer = createServer((req, res) => {
   if (req.url === "/health") {

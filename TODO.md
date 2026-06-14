@@ -9,7 +9,7 @@
 - [x] **C5**: Fix `recordToolResult` not recording tool name (`lib/recorder.js:41`)
 - [x] **C6**: Fix CSS injection in `semantic-selector.js:12`
 - [x] **C7**: Fix `context.currentUrl` never set — dead `url_contains` condition (`mcp/workflow-engine.js`)
-- [ ] **C8**: Remove dead REPL code in `daemon.js:564-712`
+- [x] **C8**: Remove dead REPL code in `daemon.js:564-712`
 - [ ] **C9**: Fix `close_tab` — add confirmation guard in extension
 
 ## Medium (Should Fix)
