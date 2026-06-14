@@ -20,14 +20,14 @@
 - [ ] **M4**: Fix `click.js`/`humanize.js` lastMouseX/Y state per tab
 - [x] **M5**: Add composite-level timeout in WorkflowEngine
 - [x] **M6**: Fix `thinking-subagent` double snapshot tree inclusion
-- [ ] **M7**: Fix `matchRef` redundant fallback loop
-- [ ] **M8**: Fix `auth_and_extract` hardcoded field names
+- [x] **M7**: Fix `matchRef` redundant fallback loop
+- [x] **M8**: Fix `auth_and_extract` hardcoded field names
 - [ ] **M9**: Fix `multi_tab_extract` claim vs sequential reality
 - [ ] **M10**: Add `idempotencyCache` TTL eviction
 - [ ] **M11**: Add `subscribers` cleanup on disconnect
 - [ ] **M12**: Fix REPL timeout leaking `extActiveRequests`
 - [ ] **M13**: Fix `setInterval` timers not cleared on shutdown
-- [ ] **M14**: Fix `tab-manager.js` `tabIds: tabId` → `tabIds: [tabId]`
+- [x] **M14**: Fix `tab-manager.js` `tabIds: tabId` → `tabIds: [tabId]`
 - [ ] **M15**: Fix `coverpage.js` reloads page — use existing state
 - [ ] **M16**: Fix `fill.js`/`form-fill.js` React/Vue value setters
 - [x] **M17**: Fix `thinking-subagent.js` greedy JSON regex

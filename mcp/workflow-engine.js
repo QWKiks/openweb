@@ -233,12 +233,6 @@ export class WorkflowEngine {
       }
     }
 
-    for (const [key, info] of Object.entries(refs)) {
-      if (info.name.toLowerCase().includes(needle) || key.includes(needle)) {
-        return { ref: info.ref, ...info };
-      }
-    }
-
     return null;
   }
 
