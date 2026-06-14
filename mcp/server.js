@@ -71,6 +71,8 @@ function logError(...args) {
 }
 
 import { TOOLS } from './tools.js';
+import { WorkflowEngine } from './workflow-engine.js';
+import { COMPOSITE_TOOLS, COMPOSITE_WORKFLOWS } from './composites.js';
 
 const READ_ONLY_TOOLS = new Set([
   "snapshot", "screenshot", "get_markdown", "get_text", "get_element_bounds",
@@ -132,6 +134,10 @@ const NEXT_STEP_HINTS = {
   audit: "Run after the page is fully loaded for complete results.",
   discover_tools: "Call with no arguments to list all categories.",
   select_autocomplete: "If the dropdown doesn't appear, increase 'delay' (150-300). If the wrong item is selected, use 'selectValue' to match specific text. For combo-boxes that require Enter after selection, follow with send_keys({keys: 'Enter'}).",
+  smart_fill: "Composite: auto-fills a form. If field matching fails, try matchBy: 'placeholder' or 'role'. For comboboxes, the engine auto-detects and uses select_autocomplete.",
+  login_flow: "Composite: fills credentials and submits. If login fails, check successIndicator matches the post-login page text.",
+  scrape_table: "Composite: extracts table data. If no table found, use selector to target a specific table element.",
+  form_wizard: "Composite: multi-step wizard. Each step has its own fields — ensure field names match snapshot refs for each step.",
 };
 
 function errorResult(text, nextStep) {
@@ -151,6 +157,7 @@ const NETWORK_TOOLS = ["network"];
 const DIAGNOSTICS_TOOLS = ["console", "dialog", "emulate", "scroll", "wait", "drag_drop", "design_clone", "dom_mutations", "history"];
 const AUDITS_TOOLS = ["audit", "security_scan", "coverage"];
 const ADVANCED_TOOLS = ["get_element_bounds", "humanize", "send_keys", "evaluate", "list_tabs", "close_tab", "hover", "select", "get_text", "save_as_pdf", "upload", "bookmark", "extension", "speech_to_text", "translate", "shadow_dom", "iframe_list", "service_worker", "swagger_parser", "color_palette", "form_fill", "dismiss_overlay", "wait_stale", "find_by_text", "find_tab", "select_autocomplete", "solve_captcha", "stealth", "extract_page", "click_and_verify"];
+const COMPOSITE_CATEGORY = ["smart_fill", "login_flow", "scrape_table", "multi_tab_extract", "form_wizard", "search_extract", "auth_and_extract"];
 
 const CORE_TOOL_NAMES = new Set([
   "navigate", "navigate_smart", "snapshot", "screenshot", "click", "fill",
@@ -669,6 +676,11 @@ for (const toolName of CORE_TOOL_NAMES) {
   if (t) registeredTools.set(toolName, t);
 }
 
+const workflowEngine = new WorkflowEngine(sendToolCall);
+for (const tool of COMPOSITE_TOOLS) {
+  registeredTools.set(tool.name, tool);
+}
+
 server.setRequestHandler(ListToolsRequestSchema, async () => {
   return { tools: Array.from(registeredTools.values()) };
 });
@@ -909,6 +921,22 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     healSnapshotRefs(args);
   }
 
+  if (COMPOSITE_WORKFLOWS[name]) {
+    logInfo("Executing composite workflow", { name });
+    const workflow = COMPOSITE_WORKFLOWS[name](args || {});
+    const result = await workflowEngine.run(workflow, args);
+
+    if (!result.success) {
+      logError("Composite workflow failed", { name, error: result.error, steps: result.steps });
+      return errorResult(`Workflow "${name}" failed: ${result.error}`, `Completed ${result.steps?.length || 0} steps in ${result.durationMs}ms`);
+    }
+
+    logInfo("Composite workflow completed", { name, durationMs: result.durationMs, steps: result.steps?.length });
+    const output = result.data || {};
+    const text = typeof output === "object" ? JSON.stringify(output, null, 2) : String(output);
+    return successResult(text, { workflow: name, durationMs: result.durationMs, steps: result.steps?.length, ...output });
+  }
+
   if (name === "navigate_smart") {
     logInfo("Executing navigate_smart workflow");
     const navResult = await sendToolCall("navigate", { url: args.url });
@@ -956,6 +984,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       diagnostics: DIAGNOSTICS_TOOLS,
       audits: AUDITS_TOOLS,
       advanced: ADVANCED_TOOLS,
+      composites: COMPOSITE_CATEGORY,
     };
 
     if (category === "all") {
@@ -964,7 +993,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       for (const [catName, catTools] of Object.entries(categories)) {
         responseMarkdown += `### ${catName}\n`;
         for (const toolName of catTools) {
-          const toolDef = TOOLS.find(t => t.name === toolName);
+          const toolDef = TOOLS.find(t => t.name === toolName) || COMPOSITE_TOOLS.find(t => t.name === toolName);
           if (toolDef) {
             const shortDesc = toolDef.description.split(/\.\s/)[0] + '.';
             responseMarkdown += `- \`${toolDef.name}\` — ${shortDesc}\n`;
@@ -982,7 +1011,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     let responseMarkdown = `## Tools — Category: ${category.toUpperCase()}\n\nFull schemas:\n\n`;
 
     for (const toolName of targetTools) {
-      const toolDef = TOOLS.find(t => t.name === toolName);
+      const toolDef = TOOLS.find(t => t.name === toolName) || COMPOSITE_TOOLS.find(t => t.name === toolName);
       if (toolDef) {
         if (!registeredTools.has(toolName)) {
           registeredTools.set(toolName, toolDef);
