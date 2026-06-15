@@ -80,9 +80,9 @@ switch (command) {
   }
 
   case "daemon": {
-    const daemonPath = existsSync(join(INSTALL_DIR, "daemon.js"))
-      ? join(INSTALL_DIR, "daemon.js")
-      : join(import.meta.dirname, "daemon.js");
+    const daemonPath = existsSync(join(INSTALL_DIR, "src", "daemon.js"))
+      ? join(INSTALL_DIR, "src", "daemon.js")
+      : join(import.meta.dirname, "src", "daemon.js");
     try {
       execSync(`node "${daemonPath}"`, { stdio: "inherit" });
     } catch (e) {

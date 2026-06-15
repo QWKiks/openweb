@@ -9,8 +9,8 @@
     "openweb": "./cli.js"
   },
   "scripts": {
-    "start": "node daemon.js",
-    "daemon": "node daemon.js",
+    "start": "node src/daemon.js",
+    "daemon": "node src/daemon.js",
     "mcp": "node mcp/server.js",
     "setup-mcp": "node scripts/setup-mcp.js",
     "build:chrome": "node scripts/build.js chrome",

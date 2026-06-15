@@ -47,8 +47,8 @@ cpSync(SRC, OUT, { recursive: true, filter: (src) => {
 }});
 
 const manifestSrc = TARGET === "firefox"
-  ? join(ROOT, "manifest.firefox.json")
-  : join(ROOT, "manifest.chrome.json");
+  ? join(ROOT, "config", "manifest.firefox.json")
+  : join(ROOT, "config", "manifest.chrome.json");
 
 const pkgVersion = JSON.parse(readFileSync(join(ROOT, 'package.json'))).version;
 const manifestVersion = JSON.parse(readFileSync(manifestSrc)).version;
