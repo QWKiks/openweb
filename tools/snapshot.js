@@ -19,10 +19,15 @@ export class SnapshotTool {
 
     const format = args.format || "text";
     const maxLength = args.maxLength || 50000;
-    const maxDepth = args.maxDepth || 8;
+    let maxDepth = args.maxDepth || 8;
 
     const tab = await getActiveTab();
     await attach(tab.id);
+
+    if (args.adaptiveDepth !== false && !args.maxDepth) {
+      maxDepth = this.detectAdaptiveDepth(tab.url);
+    }
+
     beginSnapshot();
 
     let result = null;
@@ -106,6 +111,15 @@ export class SnapshotTool {
       h = (h * 0x01000193) >>> 0;
     }
     return (h >>> 0).toString(36).slice(0, 8);
+  }
+
+  detectAdaptiveDepth(url) {
+    if (!url) return 8;
+    const simplePatterns = [/\/login/i, /\/signin/i, /\/signup/i, /\/register/i, /\.html$/];
+    const complexPatterns = [/\/dashboard/i, /\/admin/i, /\/app/i, /\.tsx?$/, /\.jsx?$/];
+    if (simplePatterns.some(p => p.test(url))) return 4;
+    if (complexPatterns.some(p => p.test(url))) return 10;
+    return 8;
   }
 
   buildTree(nodes, allowedBackendIds, interactiveOnly) {
