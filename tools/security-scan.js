@@ -3,6 +3,7 @@ import { getActiveTab } from "../lib/tab-manager.js";
 import { VulnerabilityChainAnalyzer } from "./security-chain-analyzer.js";
 import { DeepSecurityAnalyzer } from "./security-deep-analyzer.js";
 import { SecurityHeadersChecker } from "./security-headers.js";
+import { ActiveSecurityTester } from "./security-active-tester.js";
 
 export class SecurityScanTool {
   name = "security_scan";
@@ -334,6 +335,28 @@ export class SecurityScanTool {
 
     // Generate neural-optimized report
     report.neuralReport = this.generateNeuralReport(report);
+
+    // Active security testing (if detailed mode)
+    if (args.detailed) {
+      const activeTester = new ActiveSecurityTester();
+      try {
+        report.activeTests = await activeTester.runAllTests();
+        report.activeTestReport = activeTester.generateReport(report.activeTests);
+        
+        // Add active test vulnerabilities to recommendations
+        if (report.activeTestReport.vulnerabilities) {
+          for (const vuln of report.activeTestReport.vulnerabilities) {
+            report.recommendations.push({
+              severity: vuln.severity,
+              issue: `[Active Test] ${vuln.type}`,
+              recommendation: `Fix ${vuln.type} vulnerability`
+            });
+          }
+        }
+      } catch (e) {
+        report.activeTests = { error: e.message };
+      }
+    }
 
     return report;
   }
