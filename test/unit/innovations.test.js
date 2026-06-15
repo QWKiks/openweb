@@ -146,9 +146,9 @@ describe("Phase 6 Innovations & Optimizations", () => {
 
       try {
         const navigate = new NavigateTool();
-        const res = await navigate.execute({ url: "file:///test.html", newTab: true, waitUntil: "DOMContentLoaded" });
+        const res = await navigate.execute({ url: "https://example.com/test.html", newTab: true, waitUntil: "DOMContentLoaded" });
         assert.strictEqual(res.success, true);
-        assert.strictEqual(res.url, "file:///test.html");
+        assert.strictEqual(res.url, "https://example.com/test.html");
       } finally {
         chrome.debugger.sendCommand = originalSendCommand;
       }
