@@ -5,6 +5,7 @@ import { DeepSecurityAnalyzer } from "./security-deep-analyzer.js";
 import { SecurityHeadersChecker } from "./security-headers.js";
 import { ActiveSecurityTester } from "./security-active-tester.js";
 import { SecurityContextAnalyzer } from "./security-context.js";
+import { SecurityNetworkAnalyzer } from "./security-network.js";
 
 export class SecurityScanTool {
   name = "security_scan";
@@ -356,6 +357,31 @@ export class SecurityScanTool {
         }
       } catch (e) {
         report.activeTests = { error: e.message };
+      }
+
+      // Network analysis
+      const networkAnalyzer = new SecurityNetworkAnalyzer();
+      try {
+        report.networkAnalysis = await networkAnalyzer.runFullAnalysis();
+        
+        // Add network issues to recommendations
+        if (report.networkAnalysis.summary?.totalIssues > 0) {
+          const networkIssues = [
+            ...(report.networkAnalysis.cookies?.issues || []),
+            ...(report.networkAnalysis.websockets?.issues || []),
+            ...(report.networkAnalysis.traffic?.issues || [])
+          ];
+          
+          for (const issue of networkIssues) {
+            report.recommendations.push({
+              severity: issue.severity,
+              issue: `[Network] ${issue.type}`,
+              recommendation: issue.details || issue.cookies || issue.connections || 'Review and fix'
+            });
+          }
+        }
+      } catch (e) {
+        report.networkAnalysis = { error: e.message };
       }
     }
 
