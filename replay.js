@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-   
-                                                       
-  
-         
-                                                      
-                                                   
-                                                                           
-   
 
 import { readFileSync } from "fs";
 import { WebSocket } from "ws";
@@ -37,31 +29,25 @@ if (dryRun) {
 
 const ws = new WebSocket(DAEMON_URL);
 let reqCounter = 0;
+let currentIdx = 0;
 
 ws.on("open", () => {
-  
-
   ws.send(JSON.stringify({ type: "register", timestamp: Date.now(), nonce: `replay-${Date.now()}` }));
-
-  ws.on("message", (raw) => {
-    const msg = JSON.parse(raw.toString());
-    if (msg.type === "register_ack") {
-      console.log("  Connected to daemon, starting replay...\n");
-      replayNext(0);
-    }
-    if (msg.type === "tool_result") {
-      const data = msg.payload?.data ?? msg.payload?.error;
-      const err = msg.payload?.error;
-      console.log(`  ${err ? "✗" : "✓"} ${err || "OK"}: ${JSON.stringify(data).slice(0, 120)}`);
-      
-
-      const nextIdx = calls.findIndex((c) => c._replayIdx !== undefined) ;
-      replayNext(currentIdx + 1);
-    }
-  });
 });
 
-let currentIdx = 0;
+ws.on("message", (raw) => {
+  const msg = JSON.parse(raw.toString());
+  if (msg.type === "register_ack") {
+    console.log("  Connected to daemon, starting replay...\n");
+    replayNext(0);
+  }
+  if (msg.type === "tool_result") {
+    const data = msg.payload?.data ?? msg.payload?.error;
+    const err = msg.payload?.error;
+    console.log(`  ${err ? "✗" : "✓"} ${err || "OK"}: ${JSON.stringify(data).slice(0, 120)}`);
+    replayNext(currentIdx + 1);
+  }
+});
 
 function replayNext(idx) {
   currentIdx = idx;
