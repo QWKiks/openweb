@@ -77,7 +77,7 @@ import { ThinkingSubagent } from './thinking-subagent.js';
 
 const READ_ONLY_TOOLS = new Set([
   "snapshot", "screenshot", "get_markdown", "get_text", "get_element_bounds",
-  "list_tabs", "evaluate", "find_by_text", "find_tab", "wait", "wait_stale",
+  "list_tabs", "find_by_text", "find_tab", "wait", "wait_stale",
   "history", "audit", "security_scan", "coverage",
   "shadow_dom", "iframe_list", "dom_mutations", "service_worker",
   "swagger_parser", "color_palette", "bookmark", "extension",
