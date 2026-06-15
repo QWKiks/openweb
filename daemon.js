@@ -92,7 +92,7 @@ const BIND_HOST = "127.0.0.1";
 
 const REQUIRE_TLS = AUTH_TOKEN;
 
-const wss = new WebSocketServer({ port: PORT, host: BIND_HOST, path: PATH, perMessageDeflate: false, maxPayload: 50 * 1024 * 1024 });
+const wss = new WebSocketServer({ port: PORT, host: BIND_HOST, path: PATH, perMessageDeflate: false, maxPayload: 5 * 1024 * 1024 });
 
                                                
 const extensions = new Set();
