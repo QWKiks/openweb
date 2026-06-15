@@ -685,24 +685,21 @@ Commands:
 
 const healthServer = createServer((req, res) => {
   if (req.url === "/health") {
-    const extLoad = [...extActiveRequests.entries()].map(([ws, count]) => count);
-    const browsers = {};
-    for (const [ws, bid] of extBrowserId) {
-      browsers[bid] = (browsers[bid] || 0) + 1;
-    }
     const body = JSON.stringify({
       status: "ok",
-      extensions: extensions.size,
-      controllers: controllers.size,
-      pendingRequests: requestToExtension.size,
-      extensionLoad: extLoad,
-      browsers,
+      uptime: process.uptime(),
     });
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(body);
   } else if (req.url === "/metrics") {
+    const body = JSON.stringify({
+      extensions: extensions.size,
+      controllers: controllers.size,
+      pendingRequests: requestToExtension.size,
+      metrics: metrics.summary(),
+    });
     res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify(metrics));
+    res.end(body);
   } else if (req.url === "/tools") {
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(JSON.stringify({ note: "Tools are handled by MCP server and registry." }));
