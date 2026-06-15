@@ -76,13 +76,14 @@ export class SnapshotTool {
     if (currentHash === lastHash && args.force !== true) {
       return {
         unchanged: true,
+        cached: true,
         hint: "Page tree unchanged since last snapshot. Use existing @e refs.",
         url: tab.url
       };
     }
 
     try {
-      await chrome.storage.session.set({ lastSnapshotHash: currentHash });
+      await chrome.storage.session.set({ lastSnapshotHash: currentHash, lastSnapshotTime: Date.now() });
     } catch (e) {}
 
     return { 
@@ -90,6 +91,7 @@ export class SnapshotTool {
       title: tab.title, 
       tree: finalTree,
       truncated: isTruncated,
+      cached: false,
       estimatedTokens: Math.round(treeStr.length / 4),
       suggestedNextTool: "click or fill using @e refs from tree"
     };
