@@ -166,7 +166,7 @@ const CORE_TOOL_NAMES = new Set([
   "hover", "select", "get_text", "get_markdown", "get_element_bounds",
   "humanize", "state", "console", "dialog", "emulate",
   "scroll", "wait", "save_as_pdf", "upload", "find_tab",
-  "discover_tools",
+  "discover_tools", "shutdown", "daemon_status",
 ]);
 
 let ws = null;
@@ -1061,6 +1061,58 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     } else {
       return errorResult("Destructive action close_tab requires { force: true } parameter. Your MCP client does not support interactive prompts.", nextStep);
     }
+  }
+
+  if (name === "shutdown") {
+    const reason = args?.reason || "No reason provided";
+    logInfo("Shutdown requested", { reason });
+
+    try {
+      if (ws && ws.readyState === ws.OPEN) {
+        ws.close(1000, "Shutdown requested");
+      }
+    } catch (e) {
+      logError("Error closing WebSocket", e.message);
+    }
+
+    const shutdownResult = successResult(
+      `MCP server shutting down. Reason: ${reason}\nThe daemon continues running for new connections.`,
+      { shutdown: true, reason, timestamp: new Date().toISOString() }
+    );
+
+    setTimeout(() => {
+      logInfo("MCP server exiting");
+      process.exit(0);
+    }, 1000);
+
+    return shutdownResult;
+  }
+
+  if (name === "daemon_status") {
+    const isConnected = ws && ws.readyState === ws.OPEN;
+    const status = {
+      mcpServer: "running",
+      daemon: isConnected ? "connected" : "disconnected",
+      daemonUrl: DAEMON_URL,
+      uptime: Math.round(process.uptime()),
+      pid: process.pid,
+      nodeVersion: process.version,
+    };
+
+    if (isConnected) {
+      try {
+        const healthUrl = `http://127.0.0.1:${parseInt(DAEMON_URL.match(/:(\d+)/)?.[1] || "10086") + 1}/health`;
+        const response = await fetch(healthUrl, { signal: AbortSignal.timeout(2000) });
+        if (response.ok) {
+          const health = await response.json();
+          status.daemonHealth = health;
+        }
+      } catch (e) {
+        status.daemonHealth = { status: "unreachable", error: e.message };
+      }
+    }
+
+    return successResult(JSON.stringify(status, null, 2), status);
   }
 
   if (name === "discover_tools") {

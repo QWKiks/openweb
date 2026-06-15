@@ -784,4 +784,22 @@ export const TOOLS = [
       }
     }
   },
+  {
+    name: "shutdown",
+    description: "Gracefully shut down the MCP server and disconnect from the daemon. Use when the task is complete and you want to clean up resources. The daemon will continue running for new connections.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        reason: { type: "string", description: "Optional reason for shutdown (logged for debugging)" },
+      },
+    },
+  },
+  {
+    name: "daemon_status",
+    description: "Check the status of the OpenWeb daemon — connection state, uptime, and health. Use to verify the daemon is running before starting automation tasks.",
+    inputSchema: {
+      type: "object",
+      properties: {},
+    },
+  },
 ];
