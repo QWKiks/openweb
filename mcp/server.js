@@ -467,6 +467,26 @@ async function downloadMedia(videoUrl) {
   let filename = "video.mp4";
   let tempPath = null;
 
+  const BLOCKED_PROTOCOLS = ["file:", "chrome:", "edge:", "data:", "javascript:"];
+  const BLOCKED_HOSTS = ["169.254.169.254", "metadata.google.internal"];
+  const RFC1918_REGEX = /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|127\.)/;
+
+  try {
+    const parsed = new URL(videoUrl);
+    if (BLOCKED_PROTOCOLS.includes(parsed.protocol)) {
+      throw new Error(`downloadMedia: protocol "${parsed.protocol}" is not allowed`);
+    }
+    if (BLOCKED_HOSTS.includes(parsed.hostname)) {
+      throw new Error(`downloadMedia: host "${parsed.hostname}" is not allowed`);
+    }
+    if (RFC1918_REGEX.test(parsed.hostname)) {
+      throw new Error(`downloadMedia: internal network addresses are not allowed`);
+    }
+  } catch (e) {
+    if (e.message.includes("is not allowed")) throw e;
+    throw new Error(`downloadMedia: invalid URL "${videoUrl}"`);
+  }
+
   if (videoUrl.startsWith("blob:") || videoUrl.includes("x.com") || videoUrl.includes("twitter.com")) {
     logInfo("Using yt-dlp to download audio from", videoUrl);
     tempPath = join(tmpdir(), `openweb-audio-${username}-${Date.now()}.mp4`);
