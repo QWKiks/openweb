@@ -4,6 +4,7 @@ import { VulnerabilityChainAnalyzer } from "./security-chain-analyzer.js";
 import { DeepSecurityAnalyzer } from "./security-deep-analyzer.js";
 import { SecurityHeadersChecker } from "./security-headers.js";
 import { ActiveSecurityTester } from "./security-active-tester.js";
+import { SecurityContextAnalyzer } from "./security-context.js";
 
 export class SecurityScanTool {
   name = "security_scan";
@@ -357,6 +358,38 @@ export class SecurityScanTool {
         report.activeTests = { error: e.message };
       }
     }
+
+    // Context-aware analysis to reduce false positives
+    const contextAnalyzer = new SecurityContextAnalyzer();
+    const pageContext = {
+      framework: report.framework?.[0]?.name || 'unknown',
+      isHTTPS: report.protocol === 'https:',
+      hasCSP: !!report.headers?.csp
+    };
+
+    // Analyze recommendations with context
+    const analyzedRecommendations = [];
+    for (const rec of report.recommendations) {
+      const context = contextAnalyzer.analyzeContext(rec.issue || '', null);
+      const isFalsePositive = !contextAnalyzer.shouldAlert(rec, context);
+      
+      analyzedRecommendations.push({
+        ...rec,
+        context,
+        confidence: isFalsePositive ? 0.3 : 0.9,
+        isFalsePositive
+      });
+    }
+
+    report.analyzedRecommendations = analyzedRecommendations;
+    report.contextAnalysis = {
+      pageContext,
+      falsePositives: analyzedRecommendations.filter(r => r.isFalsePositive).length,
+      confirmed: analyzedRecommendations.filter(r => !r.isFalsePositive).length
+    };
+
+    // Regenerate neural report with context analysis
+    report.neuralReport = this.generateNeuralReport(report);
 
     return report;
   }
