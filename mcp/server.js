@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { randomUUID, randomBytes } from "node:crypto";
+import { randomUUID, randomBytes, timingSafeEqual } from "node:crypto";
 
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -1214,8 +1214,12 @@ if (transport === "sse") {
   function sseAuth(req, res, next) {
     if (!SSE_AUTH_TOKEN) return next();
     const auth = req.headers.authorization;
-    if (auth && auth.startsWith("Bearer ") && auth.slice(7) === SSE_AUTH_TOKEN) {
-      return next();
+    if (auth && auth.startsWith("Bearer ")) {
+      const token = auth.slice(7);
+      if (token.length === SSE_AUTH_TOKEN.length &&
+          timingSafeEqual(Buffer.from(token), Buffer.from(SSE_AUTH_TOKEN))) {
+        return next();
+      }
     }
     res.status(401).json({ error: "Unauthorized — Bearer token required" });
   }
