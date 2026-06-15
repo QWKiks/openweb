@@ -6,6 +6,7 @@ import { SecurityHeadersChecker } from "./security-headers.js";
 import { ActiveSecurityTester } from "./security-active-tester.js";
 import { SecurityContextAnalyzer } from "./security-context.js";
 import { SecurityNetworkAnalyzer } from "./security-network.js";
+import { SecurityAuthAnalyzer } from "./security-auth.js";
 
 export class SecurityScanTool {
   name = "security_scan";
@@ -382,6 +383,30 @@ export class SecurityScanTool {
         }
       } catch (e) {
         report.networkAnalysis = { error: e.message };
+      }
+
+      // Authentication analysis
+      const authAnalyzer = new SecurityAuthAnalyzer();
+      try {
+        report.authAnalysis = await authAnalyzer.runFullAnalysis();
+        
+        // Add auth issues to recommendations
+        if (report.authAnalysis.summary?.totalIssues > 0) {
+          const authIssues = [
+            ...(report.authAnalysis.session?.issues || []),
+            ...(report.authAnalysis.jwt?.issues || [])
+          ];
+          
+          for (const issue of authIssues) {
+            report.recommendations.push({
+              severity: issue.severity,
+              issue: `[Auth] ${issue.type}`,
+              recommendation: issue.recommendation || 'Review and fix'
+            });
+          }
+        }
+      } catch (e) {
+        report.authAnalysis = { error: e.message };
       }
     }
 
