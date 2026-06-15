@@ -8,10 +8,12 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '20' }
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm test
       - name: Check version sync
         run: node -e "
-          const pkg = require('./package.json').version;
-          const m = require('./manifest.chrome.json').version;
+          const fs = require('fs');
+          const pkg = JSON.parse(fs.readFileSync('./package.json')).version;
+          const m = JSON.parse(fs.readFileSync('./manifest.chrome.json')).version;
           if (pkg !== m) throw new Error('Version mismatch: '+pkg+' vs '+m);
         "
