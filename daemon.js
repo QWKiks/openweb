@@ -168,11 +168,18 @@ cleanupIntervals.push(setInterval(() => {
   }
 }, 15000));
 
-
+const MAX_CONNECTIONS = 20;
 
 wss.on("connection", (ws, req) => {
   const ip = req.socket.remoteAddress || "unknown";
   const origin = req.headers.origin || "null";
+
+  if (extensions.size + controllers.size >= MAX_CONNECTIONS) {
+    log.warn("connection rejected — max connections reached", { ip, current: extensions.size + controllers.size });
+    ws.close(4008, "Max connections reached");
+    return;
+  }
+
   log.info("client connected", { ip, origin });
 
   let role = null; 
