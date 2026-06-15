@@ -38,8 +38,12 @@ cleanupIntervals.push(setInterval(() => {
   }
 }, 10000));
 
+function safeSend(ws, data) {
+  try { if (ws.readyState === ws.OPEN) ws.send(data); } catch {}
+}
+
 function isOriginAllowed(origin, roleHint) {
-  if (!origin || origin === "null") return true; 
+  if (!origin || origin === "null") return false;
 
   try {
     const parsed = new URL(origin);
