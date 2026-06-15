@@ -4,6 +4,9 @@
   "description": "__MSG_description__",
   "version": "1.6.2",
   "default_locale": "en",
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'; connect-src ws://127.0.0.1:10086 http://127.0.0.1:10087"
+  },
   "permissions": [
     "tabs",
     "activeTab",
