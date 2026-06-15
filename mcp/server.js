@@ -789,99 +789,16 @@ async function notifyToolsChanged() {
   } catch {}
 }
 
-const RESOURCES = [
-  {
-    uri: "openweb://docs/automation-guide",
-    name: "OpenWeb Automation Guide & Cheat Sheet",
-    mimeType: "text/markdown",
-    description: "A comprehensive, AI-native guide detailing browser automation decision-making, visual priorities, and coordinate self-healing recovery strategies."
-  },
-  {
-    uri: "openweb://status",
-    name: "Current Daemon Status",
-    mimeType: "application/json",
-    description: "Live connection status, metrics, and error log from the daemon."
-  },
-  {
-    uri: "openweb://tools/list",
-    name: "All Available Tools",
-    mimeType: "text/markdown",
-    description: "Full list of every tool with description and input schema."
-  },
-];
-
 server.setRequestHandler(ListResourcesRequestSchema, async () => ({
   resources: RESOURCES,
 }));
 
 server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
-  const uri = request.params.uri;
-  if (uri === "openweb://docs/automation-guide") {
-    let guideContent = "";
-    try {
-      const fs = await import("fs");
-      guideContent = fs.readFileSync(join(__dirname, ".cursorrules"), "utf-8");
-    } catch {
-      guideContent = `# OpenWeb Automation Guide\n\nRun 'snapshot' first to get element refs (@e1, @e2). Then call click/fill on those refs!`;
-    }
-
-    return {
-      contents: [
-        {
-          uri: "openweb://docs/automation-guide",
-          mimeType: "text/markdown",
-          text: guideContent,
-        }
-      ]
-    };
-  }
-
-  if (uri === "openweb://status") {
-    const status = ws?.readyState === WebSocket.OPEN ? "connected" : "disconnected";
-    return {
-      contents: [{
-        uri: "openweb://status",
-        mimeType: "application/json",
-        text: JSON.stringify({
-          status,
-          daemonUrl: DAEMON_URL,
-          pendingCalls: pendingCalls.size,
-          uptime: status === "connected" ? "connected" : "disconnected",
-          toolCount: TOOLS.length,
-        }, null, 2),
-      }]
-    };
-  }
-
-  if (uri === "openweb://tools/list") {
-    const toolList = TOOLS.map(t => `- **${t.name}**: ${t.description.split('\n')[0]}`).join('\n');
-    return {
-      contents: [{
-        uri: "openweb://tools/list",
-        mimeType: "text/markdown",
-        text: `# All OpenWeb Tools (${TOOLS.length})\n\n${toolList}`,
-      }]
-    };
-  }
-
-  throw new Error(`Resource not found: ${uri}`);
+  return readResource(request.params.uri, { ws, pendingCalls, TOOLS, DAEMON_URL });
 });
 
 server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({
-  resourceTemplates: [
-    {
-      uriTemplate: "openweb://session/{sessionId}",
-      name: "Session Data",
-      description: "Serialized browser session data (cookies, localStorage) saved via session_manager",
-      mimeType: "application/json",
-    },
-    {
-      uriTemplate: "openweb://logs/{toolName}/{timestamp}",
-      name: "Tool Call Log",
-      description: "Detailed log of a specific tool call including request/response",
-      mimeType: "text/plain",
-    },
-  ],
+  resourceTemplates: RESOURCE_TEMPLATES,
 }));
 
 const subscribers = new Set();
@@ -895,6 +812,7 @@ server.setRequestHandler(SubscribeRequestSchema, async (request) => {
 });
 
 import { PROMPTS } from './prompts.js';
+import { RESOURCES, RESOURCE_TEMPLATES, readResource } from './resources.js';
 
 server.setRequestHandler(ListPromptsRequestSchema, async () => ({
   prompts: PROMPTS,
