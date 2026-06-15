@@ -44,6 +44,8 @@ cpSync(SRC, OUT, { recursive: true, filter: (src) => {
   if (base === ".venv") return false;
   if (base === ".vscode") return false;
   if (base === ".windsurf") return false;
+  if (base === ".env" || base.startsWith(".env.")) return false;
+  if (base === ".DS_Store") return false;
   return true;
 }});
 
