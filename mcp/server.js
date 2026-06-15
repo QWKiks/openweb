@@ -733,6 +733,11 @@ When a tool fails, try in this order:
 - ❌ wait(network_idle) — known bug, use wait(selector) instead
 - ❌ CSS selectors when @e refs are available
 
+## Self-Management
+
+- **daemon_status** — check if daemon is connected and healthy. Use before starting tasks.
+- **shutdown(reason)** — gracefully stop MCP server when task is complete. Daemon continues running.
+
 ## Core Workflow (for non-composite tasks)
 
 1. **navigate(url)** — open the target URL
