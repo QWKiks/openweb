@@ -9,11 +9,11 @@ Open-source browser automation for AI agents. Control Chrome, Firefox, and Edge 
 ```
 AI Agent (Claude/Cursor/Windsurf)
     ↓ MCP (stdio)
-MCP Server (mcp-server.js)
+MCP Server (mcp/server.js)
     ↓ WebSocket
-Daemon (daemon.js)          ← load-aware routing, security, recording
+Daemon (src/daemon.js)        ← load-aware routing, security, recording
     ↓ WebSocket
-Browser Extension           ← Chrome / Firefox / Edge
+Browser Extension             ← Chrome / Firefox / Edge
     ↓ CDP
 Browser
 ```
@@ -22,53 +22,14 @@ Browser
 
 ### Installation
 
-For macOS users, installing natively via **Homebrew** is highly recommended as it provides automated integrity verification:
-
 **macOS (Homebrew - Recommended):**
 ```bash
-# Tap our repository directly and install OpenWeb:
 brew tap qwkiks/openweb https://github.com/QWKiks/openweb.git
 brew install openweb
-
-# Start the background daemon service:
 brew services start openweb
 ```
 
-For other environments, we strongly recommend a secure **two-step installation** to inspect script integrity before execution:
-
-**Windows (PowerShell - Recommended):**
-```powershell
-# 1. Download the installer script:
-Invoke-WebRequest -Uri "https://raw.githubusercontent.com/QWKiks/openweb/main/install.ps1" -OutFile "install.ps1"
-
-# 2. Inspect the script to ensure integrity:
-Get-Content install.ps1
-
-# 3. Execute the script:
-.\install.ps1
-```
-
-**macOS / Linux (Bash - Recommended):**
-```bash
-# 1. Download the installer script:
-curl -fsSL -o install.sh https://raw.githubusercontent.com/QWKiks/openweb/main/install.sh
-
-# 2. Inspect the script to ensure integrity:
-cat install.sh
-
-# 3. Execute the script:
-bash install.sh
-```
-
-*(Alternatively, for quick automated setup, you can pipeline directly at your own risk: `irm https://raw.githubusercontent.com/QWKiks/openweb/main/install.ps1 | iex` or `curl -fsSL https://raw.githubusercontent.com/QWKiks/openweb/main/install.sh | bash`)*
-
-This will:
-1. Clone the repo and install dependencies
-2. Register the MCP server with all detected AI tools
-3. Print instructions for loading the Chrome extension
-
-### Manual Install
-
+**Manual Install:**
 ```bash
 git clone https://github.com/QWKiks/openweb.git
 cd openweb
@@ -77,180 +38,140 @@ npm install
 
 ### Step 1: Start the Daemon
 
-The daemon is the WebSocket relay between the MCP server and the Chrome extension.
-
 ```bash
 npm start
-# or: node daemon.js
+# or: node src/daemon.js
 ```
-
-You should see:
-```
-[daemon] listening on ws://127.0.0.1:10086/ws
-```
-
-> **Auth (optional):** Set `OPENWEB_TOKEN` env var to require Bearer auth for controllers and SSE transport.
-> OPENWEB_TOKEN=mysecret npm start
-- **Auth token** — optional `OPENWEB_TOKEN` env var for Bearer auth
 
 ### Step 2: Register MCP with your AI Tools
 
-We provide an interactive CLI tool to automatically register OpenWeb as an MCP server in your favorite AI clients:
-
 ```bash
-# Interactive mode (detects installed tools and shows options)
-npm run setup-mcp
-
-# Register with all detected tools automatically
-npm run setup-mcp -- --all
-
-# Or target specific tools
-npm run setup-mcp -- --claude       # Claude Code
-npm run setup-mcp -- --cursor       # Cursor IDE
-npm run setup-mcp -- --windsurf     # Windsurf IDE
-npm run setup-mcp -- --gemini       # Gemini CLI
-npm run setup-mcp -- --antigravity  # Google Antigravity
-npm run setup-mcp -- --opencode     # OpenCode
-npm run setup-mcp -- --codex        # OpenAI Codex CLI
-
-# Remove OpenWeb MCP from all tools
-npm run setup-mcp -- --remove
-```
-
-*Restart your AI tool after registration to apply changes.*
-
-## Observability
-
-```bash
-# Structured JSON logging
-LOG_FORMAT=json npm start
-
-# Debug mode (all namespaces)
-DEBUG=* npm start
-
-# Specific namespaces
-DEBUG=daemon,ws npm start
-
-# Health check
-curl http://127.0.0.1:10087/health
-
-# Diagnose the full chain
-node cli.js doctor
-```
-
-## Daemon REPL
-
-The daemon has a built-in REPL for quick testing:
-
-```
-openweb> navigate https://example.com
-openweb> snapshot
-openweb> click a
-openweb> screenshot
-openweb> evaluate document.title
-openweb> help
-openweb> quit
-```
-
-## MCP Server
-
-The MCP server connects to the daemon via WebSocket and exposes all tools through the Model Context Protocol.
-
-**Transport modes:**
-
-```bash
-# stdio (default) — for Claude Desktop, Cursor, Windsurf
-node mcp-server.js
-
-# SSE — for HTTP-based clients
-node mcp-server.js --transport sse --port 3001
-```
-
-**Custom daemon URL:**
-
-```bash
-OPENWEB_WS_URL=ws://192.168.1.100:10086/ws node mcp-server.js
-```
-
-## Cross-Browser Build
-
-```bash
-# Chrome / Edge (default)
-npm run build:chrome
-
-# Firefox (MV2 + browser polyfill)
-npm run build:firefox
-
-# Edge (same as Chrome)
-npm run build:edge
-```
-
-Output goes to `dist/<browser>/`.
-
-## Testing
-
-```bash
-# Unit tests (no browser required)
-npm test
-
-# E2E tests (requires running daemon + extension)
-npm run test:e2e
-
-# All tests
-npm run test:all
-
-# Diagnose issues
-node cli.js doctor
+npm run setup-mcp              # Interactive mode
+npm run setup-mcp -- --all     # Register with all detected tools
+npm run setup-mcp -- --claude  # Register with Claude Code
 ```
 
 ## Project Structure
 
 ```
 openweb/
-├── manifest.chrome.json      # Chrome/Edge MV3 manifest
-├── manifest.firefox.json     # Firefox MV2 manifest
-├── build.js                  # Cross-browser build script
-├── background.js             # Service worker entry point
-├── daemon.js                 # WebSocket daemon + REPL + security + recording
-├── mcp-server.js             # MCP server (stdio/SSE)
-├── replay.js                 # Session replay script
-├── cloud.js                  # Remote browser cloud connector
-├── cli.js                    # CLI (setup, daemon, mcp, doctor)
-├── setup-mcp.js              # MCP registration script
-├── package.json
-├── services/
-│   └── whisper/              # Local Whisper server & transcription storage
-├── _locales/                 # i18n (en, ru, zh_CN)
-├── icon/                     # Extension icons
-├── popup/                    # Extension popup UI
-├── devtools/                 # Chrome DevTools panel
-├── lib/                      # Shared libraries
-│   ├── cdp.js                # Chrome DevTools Protocol manager
-│   ├── ws-client.js          # WebSocket client (extension side)
-│   ├── tab-manager.js        # Tab tracking & grouping
-│   ├── logger.js             # Structured logging + metrics
-│   ├── recorder.js           # Tool call recording
-│   ├── semantic-selector.js  # AI-native selector resolution
-│   ├── browser-polyfill.min.js  # WebExtension API polyfill
-│   ├── snapshot-refs.js      # Accessibility tree ref system
-│   └── match-pattern.js      # URL match pattern parser
-├── test/                     # Test suite
-│   ├── unit/                 # Unit tests (node:test)
-│   └── test-all-tools.js     # E2E test suite
-└── tools/                    # Browser automation tools
-    ├── registry.js           # Tool registry & dispatcher
-    ├── navigate.js
-    ├── click.js              # ← supports semantic selectors
-    ├── fill.js               # ← supports semantic selectors
-    └── ...                   # 30+ tools total
+├── src/
+│   └── daemon.js              # WebSocket daemon + REPL + security
+├── mcp/                       # MCP server layer
+│   ├── server.js              # Core MCP server
+│   ├── resources.js           # Resource definitions
+│   ├── tools.js               # Tool schemas (54 tools)
+│   ├── composites.js          # Composite workflows (7 tools)
+│   ├── workflow-engine.js     # Workflow execution engine
+│   ├── thinking-subagent.js   # LLM-assisted decisions
+│   └── prompts.js             # Prompt templates
+├── tools/                     # Tool implementations (59 tools)
+│   ├── browser/               # Browser interaction tools
+│   ├── security/              # Security audit tools
+│   ├── network/               # Network tools
+│   ├── content/               # Content extraction tools
+│   ├── system/                # System/utility tools
+│   └── registry.js            # Tool registry
+├── lib/                       # Shared libraries
+│   ├── cdp.js                 # Chrome DevTools Protocol
+│   ├── ws-client.js           # WebSocket client
+│   ├── tab-manager.js         # Tab tracking
+│   ├── logger.js              # Logging + metrics
+│   ├── snapshot-refs.js       # Accessibility tree refs
+│   └── ...
+├── scripts/                   # Utility scripts
+│   ├── build.js               # Cross-browser build
+│   ├── setup-mcp.js           # MCP registration
+│   ├── replay.js              # Session replay
+│   └── install.*              # Installation scripts
+├── config/                    # Configuration files
+│   ├── manifest.chrome.json   # Chrome/Edge manifest
+│   ├── manifest.firefox.json  # Firefox manifest
+│   ├── .eslintrc.json
+│   └── .prettierrc
+├── test/                      # Test suite (329 tests)
+├── popup/                     # Extension popup
+├── devtools/                  # DevTools panel
+├── background.js              # Extension service worker
+├── cli.js                     # CLI entry point
+└── package.json
 ```
 
-## Security & Verifiability
+## Tools (61 total)
 
-* **Vulnerability Disclosure**: Read our [SECURITY.md](SECURITY.md) to learn about our threat model, localhost binding, and origin verification.
-* **VirusTotal Clean Scan**: The repository files and extension builds are verified clean. [0/70 Detections (Clean) Report](https://www.virustotal.com/gui/file/0df903347798d335ab622f8cb27c13c38a086e1d2f5936c8d099840f76b82802?nocache=1)
+### Core Browser Tools
+`navigate` · `snapshot` · `screenshot` · `click` · `fill` · `send_keys` · `evaluate` · `hover` · `select` · `scroll` · `wait` · `upload` · `drag_drop`
+
+### Content Extraction
+`get_text` · `get_markdown` · `get_element_bounds` · `extract_page` · `design_clone` · `color_palette` · `swagger_parser`
+
+### Security & Auditing
+`security_scan` · `audit` · `coverage` · `a11y_audit` · `broken_links` · `form_audit` · `performance_audit` · `seo_audit`
+
+### Network
+`network` · `speech_to_text` · `translate` · `solve_captcha`
+
+### Session & State
+`state` · `session` · `cookie` · `local_storage` · `history` · `bookmark` · `list_tabs` · `find_tab` · `close_tab`
+
+### System
+`console` · `dialog` · `emulate` · `dom_mutations` · `service_worker` · `shadow_dom` · `iframe_list` · `responsive_test`
+
+### Composite Workflows
+`smart_fill` · `login_flow` · `scrape_table` · `multi_tab_extract` · `form_wizard` · `search_extract` · `auth_and_extract`
+
+### Self-Management
+`shutdown` · `daemon_status` · `discover_tools` · `stealth` · `humanize` · `dismiss_overlay` · `click_and_verify` · `select_autocomplete` · `find_by_text` · `wait_stale` · `form_fill` · `save_as_pdf`
+
+## Security Features
+
+- **URL Validation**: Blocks `file://`, `chrome://`, `data:`, RFC 1918, cloud metadata endpoints
+- **Timing-Safe Auth**: Uses `crypto.timingSafeEqual` for token comparison
+- **Connection Limit**: Max 20 concurrent WebSocket connections
+- **CSP**: Strict Content Security Policy for extension pages
+- **Origin Validation**: Rejects null/missing origins
+- **Rate Limiting**: Per-IP rate limiting with burst protection
+
+## Token Savings
+
+- **Progressive Discovery**: Only 29 core tools loaded initially, rest via `discover_tools`
+- **Composite Tools**: One call instead of 8-15 atomic calls
+- **Adaptive Snapshot Depth**: Auto-adjusts based on page complexity
+- **Snapshot Cache**: Invalidation on write operations
+- **Unchanged Detection**: Skips re-sending unchanged snapshots
+
+## Testing
+
+```bash
+npm test                       # Unit tests (329 tests)
+npm run test:e2e               # E2E tests (requires daemon + extension)
+node scripts/build.js chrome   # Build for Chrome
+```
+
+## Configuration
+
+### Environment Variables
+
+```bash
+OPENWEB_TOKEN=secret           # Auth token for daemon
+OPENWEB_WS_URL=ws://...        # Custom daemon URL
+OPENWEB_DEBUG=1                # Enable debug logging
+LOG_FORMAT=json                # JSON logging
+CAPTCHA_API_KEY=xxx            # 2Captcha API key
+```
+
+### MCP Server Options
+
+```bash
+node mcp/server.js                          # stdio (default)
+node mcp/server.js --transport sse          # SSE transport
+node mcp/server.js --transport sse --port 3001  # Custom port
+```
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for threat model and vulnerability disclosure.
 
 ## License
 
 GNU GPLv3
-
