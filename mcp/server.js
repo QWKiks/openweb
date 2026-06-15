@@ -698,6 +698,41 @@ Composite tools run multiple steps in ONE call — faster and cheaper:
 
 IMPORTANT: When the user asks to fill a form, login, scrape a table, or open multiple pages — use the matching composite tool. Do NOT chain atomic navigate/snapshot/click/fill calls manually.
 
+## Decision Tree (WHEN to use WHAT)
+
+User intent → Tool selection:
+
+- "fill form" → **smart_fill(url, fields)**
+- "login" → **login_flow(url, user, pass)**
+- "read/scrape" → navigate → snapshot → **get_markdown**
+- "click button" → snapshot → **click(@eN)**
+- "search" → **search_extract(url, query)**
+- "compare pages" → **multi_tab_extract(urls)**
+- "check site" → navigate → snapshot → **audit** or **security_scan**
+- "fill multi-step" → **form_wizard(url, steps)**
+- "extract table" → **scrape_table(url)**
+- "screenshot" → **screenshot()** (for visual verification only)
+
+## Error Recovery Matrix
+
+When a tool fails, try in this order:
+
+1. **click(@eN) fails** → click(@eN, mode: "physical") → find_by_text(text) → evaluate(JS)
+2. **fill() fails** → humanize(text) → evaluate(JS to set value)
+3. **snapshot timeout** → wait(selector) → snapshot again
+4. **navigate fails** → navigate(newTab: true) → retry
+5. **element not found** → find_by_text(text) → click(@eRef)
+6. **form submit fails** → evaluate(form.submit()) → wait for navigation
+
+## Anti-patterns (NEVER do this)
+
+- ❌ navigate → click (without snapshot — you don't have @e refs)
+- ❌ fill() on React/Vue dynamic fields (use humanize instead)
+- ❌ get_text() for structured data (use get_markdown instead)
+- ❌ screenshot() for data extraction (use snapshot/get_text instead)
+- ❌ wait(network_idle) — known bug, use wait(selector) instead
+- ❌ CSS selectors when @e refs are available
+
 ## Core Workflow (for non-composite tasks)
 
 1. **navigate(url)** — open the target URL
