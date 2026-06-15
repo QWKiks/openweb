@@ -173,10 +173,16 @@ let ws = null;
 const pendingCalls = new Map();
 const idempotencyCache = new Map();
 const IDEMPOTENCY_TTL_MS = 300000;
+const IDEMPOTENCY_MAX_SIZE = 1000;
+const IDEMPOTENCY_EVICT_COUNT = 100;
 setInterval(() => {
   const now = Date.now();
   for (const [key, entry] of idempotencyCache) {
     if (now - entry.ts > IDEMPOTENCY_TTL_MS) idempotencyCache.delete(key);
+  }
+  if (idempotencyCache.size > IDEMPOTENCY_MAX_SIZE) {
+    const keysToDelete = [...idempotencyCache.keys()].slice(0, IDEMPOTENCY_EVICT_COUNT);
+    for (const key of keysToDelete) idempotencyCache.delete(key);
   }
 }, 60000);
 let reconnectTimer = null;
