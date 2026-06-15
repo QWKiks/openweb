@@ -2,6 +2,7 @@ import { attach, sendCommand } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
 import { VulnerabilityChainAnalyzer } from "./security-chain-analyzer.js";
 import { DeepSecurityAnalyzer } from "./security-deep-analyzer.js";
+import { SecurityHeadersChecker } from "./security-headers.js";
 
 export class SecurityScanTool {
   name = "security_scan";
@@ -270,6 +271,25 @@ export class SecurityScanTool {
     // Framework detection
     report.framework = this.detectFramework();
     report.frameworkChecks = this.getFrameworkSpecificChecks(report.framework);
+
+    // HTTP Headers check
+    const headersChecker = new SecurityHeadersChecker();
+    try {
+      report.httpHeaders = await headersChecker.generateReport();
+      
+      // Add header issues to recommendations
+      if (report.httpHeaders.issues) {
+        for (const issue of report.httpHeaders.issues) {
+          report.recommendations.push({
+            severity: issue.severity,
+            issue: issue.issue,
+            recommendation: issue.recommendation
+          });
+        }
+      }
+    } catch (e) {
+      report.httpHeaders = { error: e.message };
+    }
 
     // Run framework-specific checks
     for (const fwCheck of report.frameworkChecks) {
