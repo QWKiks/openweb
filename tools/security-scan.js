@@ -267,12 +267,30 @@ export class SecurityScanTool {
 
     report.recommendations = this.generateRecommendations(report);
 
-    
+    // Framework detection
+    report.framework = this.detectFramework();
+    report.frameworkChecks = this.getFrameworkSpecificChecks(report.framework);
+
+    // Run framework-specific checks
+    for (const fwCheck of report.frameworkChecks) {
+      for (const check of fwCheck.checks) {
+        try {
+          const result = await check.check();
+          if (result) {
+            report.recommendations.push({
+              severity: check.risk,
+              issue: `[${fwCheck.framework}] ${check.name}`,
+              recommendation: check.name
+            });
+          }
+        } catch (e) {
+          // Skip check on error
+        }
+      }
+    }
 
     const chainAnalyzer = new VulnerabilityChainAnalyzer(report);
     report.chainAnalysis = chainAnalyzer.analyze();
-
-    
 
     if (report.chainAnalysis.contextScore > report.risk.score) {
       report.risk.score = report.chainAnalysis.contextScore;
@@ -280,8 +298,6 @@ export class SecurityScanTool {
       else if (report.risk.score >= 60) report.risk.level = 'HIGH';
       else if (report.risk.score >= 30) report.risk.level = 'MEDIUM';
     }
-
-    
 
     if (report.chainAnalysis.chains.length > 0) {
       for (const chain of report.chainAnalysis.chains) {
@@ -295,6 +311,9 @@ export class SecurityScanTool {
         });
       }
     }
+
+    // Generate neural-optimized report
+    report.neuralReport = this.generateNeuralReport(report);
 
     return report;
   }
@@ -1937,5 +1956,251 @@ export class SecurityScanTool {
       };
       return r;
     })()`;
+  }
+
+  detectFramework() {
+    const html = document.documentElement.outerHTML;
+    const scripts = Array.from(document.querySelectorAll('script[src]')).map(s => s.src);
+    const meta = document.querySelector('meta[name="generator"]')?.content;
+
+    const frameworks = [];
+
+    // Next.js
+    if (html.includes('__NEXT_DATA__') || html.includes('_next/static') || scripts.some(s => s.includes('_next/'))) {
+      frameworks.push({ name: 'Next.js', confidence: 0.95, type: 'meta-framework' });
+    }
+
+    // Nuxt
+    if (html.includes('__NUXT__') || html.includes('_nuxt/') || scripts.some(s => s.includes('_nuxt/'))) {
+      frameworks.push({ name: 'Nuxt', confidence: 0.95, type: 'meta-framework' });
+    }
+
+    // Angular
+    if (html.includes('ng-version') || html.includes('ng-app') || html.includes('angular')) {
+      frameworks.push({ name: 'Angular', confidence: 0.90, type: 'framework' });
+    }
+
+    // React
+    if (html.includes('data-reactroot') || html.includes('__REACT_DEVTOOLS_GLOBAL_HOOK__') || scripts.some(s => s.includes('react'))) {
+      frameworks.push({ name: 'React', confidence: 0.85, type: 'library' });
+    }
+
+    // Vue
+    if (html.includes('data-v-') || html.includes('__vue__') || scripts.some(s => s.includes('vue'))) {
+      frameworks.push({ name: 'Vue.js', confidence: 0.85, type: 'framework' });
+    }
+
+    // Svelte
+    if (html.includes('data-svelte') || scripts.some(s => s.includes('svelte'))) {
+      frameworks.push({ name: 'Svelte', confidence: 0.80, type: 'compiler' });
+    }
+
+    // WordPress
+    if (html.includes('wp-content') || html.includes('wp-includes') || meta?.includes('WordPress')) {
+      frameworks.push({ name: 'WordPress', confidence: 0.95, type: 'cms' });
+    }
+
+    // Shopify
+    if (html.includes('shopify') || html.includes('Shopify')) {
+      frameworks.push({ name: 'Shopify', confidence: 0.90, type: 'ecommerce' });
+    }
+
+    // Check meta generator
+    if (meta) {
+      frameworks.push({ name: meta, confidence: 0.70, type: 'generator' });
+    }
+
+    return frameworks;
+  }
+
+  getFrameworkSpecificChecks(frameworks) {
+    const checks = [];
+
+    for (const fw of frameworks) {
+      switch (fw.name) {
+        case 'Next.js':
+          checks.push({
+            framework: 'Next.js',
+            checks: [
+              { name: 'Server-side rendering exposure', risk: 'MEDIUM', check: () => document.querySelector('#__NEXT_DATA__')?.textContent?.includes('props') },
+              { name: 'API routes exposure', risk: 'LOW', check: () => document.querySelectorAll('a[href*="/api/"]').length > 0 },
+              { name: 'Image optimization bypass', risk: 'LOW', check: () => document.querySelectorAll('img[src*="_next/image"]').length > 0 }
+            ]
+          });
+          break;
+        case 'React':
+          checks.push({
+            framework: 'React',
+            checks: [
+              { name: 'dangerouslySetInnerHTML usage', risk: 'HIGH', check: () => document.body.innerHTML.includes('dangerouslySetInnerHTML') },
+              { name: 'Development mode detection', risk: 'LOW', check: () => document.body.innerHTML.includes('__REACT_DEVTOOLS_GLOBAL_HOOK__') }
+            ]
+          });
+          break;
+        case 'Vue.js':
+          checks.push({
+            framework: 'Vue.js',
+            checks: [
+              { name: 'v-html directive usage', risk: 'HIGH', check: () => document.body.innerHTML.includes('v-html') },
+              { name: 'Development mode detection', risk: 'LOW', check: () => document.body.innerHTML.includes('Vue.config.devtools') }
+            ]
+          });
+          break;
+        case 'Angular':
+          checks.push({
+            framework: 'Angular',
+            checks: [
+              { name: 'bypassSecurityTrust usage', risk: 'HIGH', check: () => document.body.innerHTML.includes('bypassSecurityTrust') },
+              { name: 'innerHTML binding', risk: 'HIGH', check: () => document.body.innerHTML.includes('[innerHTML]') }
+            ]
+          });
+          break;
+        case 'WordPress':
+          checks.push({
+            framework: 'WordPress',
+            checks: [
+              { name: 'XML-RPC enabled', risk: 'MEDIUM', check: () => fetch('/xmlrpc.php', { method: 'HEAD' }).then(r => r.ok).catch(() => false) },
+              { name: 'User enumeration', risk: 'MEDIUM', check: () => document.body.innerHTML.includes('/author/') },
+              { name: 'Version disclosure', risk: 'LOW', check: () => document.body.innerHTML.includes('wp-content') }
+            ]
+          });
+          break;
+      }
+    }
+
+    return checks;
+  }
+
+  generateNeuralReport(report) {
+    const issues = [];
+
+    // Collect all issues from report
+    if (report.recommendations) {
+      for (const rec of report.recommendations) {
+        issues.push({
+          severity: rec.severity,
+          name: rec.issue,
+          impact: rec.recommendation,
+          fix: rec.example || rec.recommendation,
+          category: 'header'
+        });
+      }
+    }
+
+    // Add advanced issues
+    const adv = report.advanced || {};
+    for (const [key, value] of Object.entries(adv)) {
+      if (value?.hasIssues || value?.hasBypass || value?.hasSinks || value?.hasPatterns) {
+        const issues_list = value.issues || value.techniques || value.dangerousSinks || value.patterns || [];
+        for (const issue of issues_list) {
+          issues.push({
+            severity: this.getSeverityForCheck(key),
+            name: `${key}: ${typeof issue === 'string' ? issue : issue.name || 'Issue detected'}`,
+            impact: this.getImpactForCheck(key),
+            fix: this.getFixForCheck(key),
+            category: key
+          });
+        }
+      }
+    }
+
+    // Sort by severity
+    const severityOrder = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
+    issues.sort((a, b) => (severityOrder[a.severity] || 4) - (severityOrder[b.severity] || 4));
+
+    return {
+      summary: {
+        total: issues.length,
+        critical: issues.filter(i => i.severity === 'CRITICAL').length,
+        high: issues.filter(i => i.severity === 'HIGH').length,
+        medium: issues.filter(i => i.severity === 'MEDIUM').length,
+        low: issues.filter(i => i.severity === 'LOW').length,
+        riskScore: report.risk?.score || 0,
+        riskLevel: report.risk?.level || 'UNKNOWN'
+      },
+      issues: issues,
+      framework: report.framework || [],
+      fixGuide: issues.map(i => ({
+        problem: i.name,
+        severity: i.severity,
+        why: i.impact,
+        how: i.fix
+      })),
+      attackPaths: (report.chainAnalysis?.chains || []).map(chain => ({
+        name: chain.name,
+        severity: chain.severity,
+        steps: chain.steps?.map(s => `${s.vulnerability}: ${s.impact}`) || [],
+        prevention: chain.recommendation
+      }))
+    };
+  }
+
+  getSeverityForCheck(checkName) {
+    const severityMap = {
+      cspBypass: 'HIGH',
+      corsMisconfig: 'HIGH',
+      domXssSinks: 'CRITICAL',
+      ssrfPatterns: 'CRITICAL',
+      sqlInjection: 'CRITICAL',
+      commandInjection: 'CRITICAL',
+      idorPatterns: 'HIGH',
+      csrfAnalysis: 'HIGH',
+      sessionCookieSecurity: 'HIGH',
+      authenticationFlow: 'HIGH',
+      prototypePollution: 'HIGH',
+      jwtAnalysis: 'MEDIUM',
+      oauthAnalysis: 'MEDIUM',
+      websockets: 'MEDIUM',
+      timingAttacks: 'MEDIUM',
+      supplyChain: 'MEDIUM',
+      informationGathering: 'LOW'
+    };
+    return severityMap[checkName] || 'MEDIUM';
+  }
+
+  getImpactForCheck(checkName) {
+    const impactMap = {
+      cspBypass: 'Allows XSS attacks to bypass content security policy',
+      corsMisconfig: 'May allow unauthorized cross-origin requests',
+      domXssSinks: 'Client-side code injection possible',
+      ssrfPatterns: 'Server-side request forgery possible',
+      sqlInjection: 'Database manipulation possible',
+      commandInjection: 'Remote code execution possible',
+      idorPatterns: 'Unauthorized access to resources',
+      csrfAnalysis: 'Cross-site request forgery attacks possible',
+      sessionCookieSecurity: 'Session hijacking possible',
+      authenticationFlow: 'Authentication bypass possible',
+      prototypePollution: 'Object injection attacks possible',
+      jwtAnalysis: 'Token manipulation possible',
+      oauthAnalysis: 'OAuth flow vulnerabilities',
+      websockets: 'WebSocket hijacking possible',
+      timingAttacks: 'Timing-based information leakage',
+      supplyChain: 'Third-party code compromise possible',
+      informationGathering: 'Information disclosure'
+    };
+    return impactMap[checkName] || 'Security issue detected';
+  }
+
+  getFixForCheck(checkName) {
+    const fixMap = {
+      cspBypass: 'Implement strict CSP without unsafe-inline/unsafe-eval',
+      corsMisconfig: 'Configure CORS with specific allowed origins',
+      domXssSinks: 'Sanitize all DOM inputs, use textContent instead of innerHTML',
+      ssrfPatterns: 'Validate and sanitize all URL inputs server-side',
+      sqlInjection: 'Use parameterized queries, input validation',
+      commandInjection: 'Avoid shell commands, use safe APIs',
+      idorPatterns: 'Implement proper authorization checks',
+      csrfAnalysis: 'Add CSRF tokens to all forms',
+      sessionCookieSecurity: 'Set Secure, HttpOnly, SameSite flags',
+      authenticationFlow: 'Implement MFA, secure password storage',
+      prototypePollution: 'Freeze Object.prototype, use Map instead of objects',
+      jwtAnalysis: 'Use strong algorithms, validate signatures',
+      oauthAnalysis: 'Validate redirect_uri, use state parameter',
+      websockets: 'Validate origin, authenticate connections',
+      timingAttacks: 'Use constant-time comparison functions',
+      supplyChain: 'Add SRI to all external scripts',
+      informationGathering: 'Remove version numbers and debug info'
+    };
+    return fixMap[checkName] || 'Review and fix the security issue';
   }
 }
