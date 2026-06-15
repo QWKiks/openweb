@@ -2,6 +2,14 @@ import { attach, sendCommand } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
 import { clearRefs, createRef, INTERACTIVE_ROLES, saveRefs, beginSnapshot } from "../lib/snapshot-refs.js";
 
+let lastSnapshotHash = null;
+let lastSnapshotTime = 0;
+
+export function invalidateSnapshotCache() {
+  lastSnapshotHash = null;
+  lastSnapshotTime = 0;
+}
+
 export class SnapshotTool {
   name = "snapshot";
 
@@ -67,13 +75,8 @@ export class SnapshotTool {
     }
 
     const currentHash = this.simpleHash(treeStr);
-    let lastHash = null;
-    try {
-      const data = await chrome.storage.session.get("lastSnapshotHash");
-      lastHash = data.lastSnapshotHash;
-    } catch (e) {}
 
-    if (currentHash === lastHash && args.force !== true) {
+    if (currentHash === lastSnapshotHash && args.force !== true) {
       return {
         unchanged: true,
         cached: true,
@@ -82,9 +85,8 @@ export class SnapshotTool {
       };
     }
 
-    try {
-      await chrome.storage.session.set({ lastSnapshotHash: currentHash, lastSnapshotTime: Date.now() });
-    } catch (e) {}
+    lastSnapshotHash = currentHash;
+    lastSnapshotTime = Date.now();
 
     return { 
       url: tab.url, 

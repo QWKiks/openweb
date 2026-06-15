@@ -2,6 +2,7 @@ import { attach, sendCommand } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
 import { resolveRef, isRef } from "../lib/snapshot-refs.js";
 import { isSemanticSelector, resolveSelector, parseSemanticSelector, buildTextSearchExpression } from "../lib/semantic-selector.js";
+import { invalidateSnapshotCache } from "./snapshot.js";
 
 let lastMouseX = 100;
 let lastMouseY = 100;
@@ -12,6 +13,8 @@ export class ClickTool {
   async execute(args) {
     const selector = args.selector;
     if (!selector) throw new Error("click: selector is required (CSS selector or @e ref)");
+
+    invalidateSnapshotCache();
 
     let mode = args.mode || "synthetic";
     if (args.physical === true && !args.mode) {

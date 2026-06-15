@@ -2,6 +2,7 @@ import { attach, sendCommand } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
 import { resolveRef, isRef } from "../lib/snapshot-refs.js";
 import { isSemanticSelector, resolveSelector } from "../lib/semantic-selector.js";
+import { invalidateSnapshotCache } from "./snapshot.js";
 
 export class FillTool {
   name = "fill";
@@ -11,6 +12,8 @@ export class FillTool {
     const value = args.value;
     if (!selector) throw new Error("fill: selector is required (CSS selector or @e ref)");
     if (value == null) throw new Error("fill: value is required");
+
+    invalidateSnapshotCache();
 
     const tab = await getActiveTab();
     await attach(tab.id);

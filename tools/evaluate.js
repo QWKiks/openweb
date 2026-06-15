@@ -1,5 +1,6 @@
 import { attach, sendCommand } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
+import { invalidateSnapshotCache } from "./snapshot.js";
 
 export class EvaluateTool {
   name = "evaluate";
@@ -7,6 +8,8 @@ export class EvaluateTool {
   async execute(args) {
     const code = args.code;
     if (!code) throw new Error("evaluate: code is required. RECOMMENDATION: Provide a JavaScript expression or function to execute on the page, e.g., 'document.title'.");
+
+    invalidateSnapshotCache();
 
     const tab = await getActiveTab();
     await attach(tab.id);
