@@ -217,3 +217,98 @@
 - Tokens: TOK-01
 - Context: DEC-01, DEC-02, DEC-03
 - Tests: 20 new tests, all passing
+
+---
+
+## Security Deep Analysis — Level 2: Active Testing
+
+- [ ] **SECDEEP-01**: XSS injection testing — ввести payload в input поля, проверить выполнение.
+- [ ] **SECDEEP-02**: SQL injection testing — тестировать параметры URL и форм.
+- [ ] **SECDEEP-03**: Command injection testing — проверить формы ввода на command injection.
+- [ ] **SECDEEP-04**: Path traversal testing — попробовать ../../../ в URL параметрах.
+- [ ] **SECDEEP-05**: Open redirect testing — проверить redirect параметры.
+- [ ] **SECDEEP-06**: SSRF testing — тестировать URL параметры для SSRF.
+
+## Security Deep Analysis — Level 3: Network Analysis
+
+- [ ] **SECDEEP-07**: HTTP traffic capture — перехватить все запросы через network tool.
+- [ ] **SECDEEP-08**: API discovery — найти все API endpoints на странице.
+- [ ] **SECDEEP-09**: WebSocket analysis — проверить WS соединения на безопасность.
+- [ ] **SECDEEP-10**: Cookie analysis — проанализировать все cookies.
+- [ ] **SECDEEP-11**: Cache poisoning testing — тестировать кэширование.
+- [ ] **SECDEEP-12**: CORS testing — проверить CORS политики.
+
+## Security Deep Analysis — Level 4: Authentication
+
+- [ ] **SECDEEP-13**: Session management analysis — анализ сессий.
+- [ ] **SECDEEP-14**: JWT token analysis — проверка JWT токенов.
+- [ ] **SECDEEP-15**: Password policy testing — тестирование политик паролей.
+- [ ] **SECDEEP-16**: MFA testing — проверка многофакторной аутентификации.
+- [ ] **SECDEEP-17**: Privilege escalation testing — тестирование повышения привилегий.
+- [ ] **SECDEEP-18**: IDOR testing — проверка на IDOR уязвимости.
+
+## Security Deep Analysis — Level 5: Business Logic
+
+- [ ] **SECDEEP-19**: Race condition testing — параллельные запросы.
+- [ ] **SECDEEP-20**: Price manipulation testing — изменение цен в формах.
+- [ ] **SECDEEP-21**: Workflow bypass testing — обход бизнес-процессов.
+- [ ] **SECDEEP-22**: Data validation testing — проверка валидации данных.
+- [ ] **SECDEEP-23**: Rate limiting testing — тестирование ограничений.
+
+## Security Deep Analysis — Level 6: Cryptography
+
+- [ ] **SECDEEP-24**: SSL/TLS analysis — версия протокола, шифры.
+- [ ] **SECDEEP-25**: Certificate validation — проверка сертификатов.
+- [ ] **SECDEEP-26**: Key strength analysis — сила ключей шифрования.
+- [ ] **SECDEEP-27**: Random generation analysis — качество генератора случайных чисел.
+- [ ] **SECDEEP-28**: Hash algorithm analysis — использование хеш-функций.
+
+## Security Deep Analysis — Level 7: Infrastructure
+
+- [ ] **SECDEEP-29**: DNS security check — DNSSEC, DNS over HTTPS.
+- [ ] **SECDEEP-30**: CDN analysis — проверка CDN конфигурации.
+- [ ] **SECDEEP-31**: Cloud security check — AWS/GCP/Azure конфигурация.
+- [ ] **SECDEEP-32**: Container security — Docker/Kubernetes.
+- [ ] **SECDEEP-33**: CI/CD security — Pipeline безопасности.
+
+## Security Deep Analysis — Level 8: Compliance
+
+- [ ] **SECDEEP-34**: OWASP Top 10 check — проверка всех пунктов.
+- [ ] **SECDEEP-35**: PCI-DSS check — для платежных систем.
+- [ ] **SECDEEP-36**: GDPR check — защита персональных данных.
+- [ ] **SECDEEP-37**: HIPAA check — медицинские данные.
+- [ ] **SECDEEP-38**: SOC 2 check — контроль доступа.
+
+---
+
+## Security Improvements — Framework-Specific
+
+- [ ] **SECFW-01**: React security checks — dangerouslySetInnerHTML, development mode.
+- [ ] **SECFW-02**: Vue.js security checks — v-html directive, development mode.
+- [ ] **SECFW-03**: Angular security checks — bypassSecurityTrust, innerHTML binding.
+- [ ] **SECFW-04**: Next.js security checks — SSR exposure, API routes.
+- [ ] **SECFW-05**: WordPress security checks — XML-RPC, user enumeration.
+- [ ] **SECFW-06**: Shopify security checks — store security, API access.
+
+## Security Improvements — Report Format
+
+- [ ] **SECRPT-01**: Neural report format — оптимизированный формат для AI.
+- [ ] **SECRPT-02**: Fix guide generation — пошаговые инструкции по исправлению.
+- [ ] **SECRPT-03**: Attack path visualization — визуализация цепочек атак.
+- [ ] **SECRPT-04**: Severity mapping — контекст-осознанное определение серьезности.
+- [ ] **SECRPT-05**: Historical comparison — сравнение с предыдущими сканами.
+
+## Security Improvements — Integration
+
+- [ ] **SECINT-01**: Network tool integration — перехват HTTP заголовков.
+- [ ] **SECINT-02**: Snapshot integration — понимание структуры страницы.
+- [ ] **SECINT-03**: Console integration — проверка ошибок.
+- [ ] **SECINT-04**: Evaluate integration — выполнение тестов.
+- [ ] **SECINT-05**: Real-time monitoring — отслеживание изменений.
+
+## Security Improvements — False Positive Reduction
+
+- [ ] **SECFP-01**: Context-aware analysis — определение контекста использования.
+- [ ] **SECFP-02**: Sanitization detection — определение санитизации.
+- [ ] **SECFP-03**: Development mode detection — определение dev/repro.
+- [ ] **SECFP-04**: Framework-specific rules — специфичные правила для фреймворков.
