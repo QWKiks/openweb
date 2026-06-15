@@ -5,9 +5,34 @@ import { getStealthScript, isStealthEnabled } from "../tools/stealth.js";
 export class NavigateTool {
   name = "navigate";
 
+  BLOCKED_PROTOCOLS = ["file:", "chrome:", "edge:", "data:", "javascript:", "vbscript:"];
+  BLOCKED_HOSTS = ["169.254.169.254", "metadata.google.internal", "169.254.169.254.nip.io"];
+  RFC1918_REGEX = /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|127\.)/;
+
+  validateUrl(url) {
+    try {
+      const parsed = new URL(url);
+      if (this.BLOCKED_PROTOCOLS.includes(parsed.protocol)) {
+        return `navigate: protocol "${parsed.protocol}" is not allowed`;
+      }
+      if (this.BLOCKED_HOSTS.includes(parsed.hostname)) {
+        return `navigate: host "${parsed.hostname}" is not allowed`;
+      }
+      if (this.RFC1918_REGEX.test(parsed.hostname)) {
+        return `navigate: internal network addresses are not allowed`;
+      }
+      return null;
+    } catch {
+      return `navigate: invalid URL "${url}"`;
+    }
+  }
+
   async execute(args) {
     const url = args.url;
     if (!url) throw new Error("navigate: url is required");
+
+    const validationError = this.validateUrl(url);
+    if (validationError) throw new Error(validationError);
 
     const newTab = args.newTab === true; 
 
