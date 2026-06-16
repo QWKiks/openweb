@@ -442,6 +442,9 @@ export class SecurityScanTool {
     // Regenerate neural report with context analysis
     report.neuralReport = this.generateNeuralReport(report);
 
+    // Historical comparison
+    report.historicalComparison = this.generateHistoricalComparison(report);
+
     return report;
   }
 
@@ -2546,6 +2549,139 @@ export class SecurityScanTool {
     }
 
     return actions;
+  }
+
+  generateHistoricalComparison(currentReport, previousScanKey) {
+    // Store current scan in localStorage for future comparison
+    const scanData = {
+      url: currentReport.url,
+      timestamp: new Date().toISOString(),
+      riskScore: currentReport.risk?.score || 0,
+      riskLevel: currentReport.risk?.level || 'UNKNOWN',
+      issueCount: currentReport.neuralReport?.summary?.total || 0,
+      criticalCount: currentReport.neuralReport?.summary?.critical || 0,
+      highCount: currentReport.neuralReport?.summary?.high || 0,
+      mediumCount: currentReport.neuralReport?.summary?.medium || 0,
+      lowCount: currentReport.neuralReport?.summary?.low || 0,
+      issues: (currentReport.neuralReport?.issues || []).map(i => ({
+        name: i.name,
+        severity: i.severity,
+        category: i.category
+      }))
+    };
+
+    // Save to localStorage
+    const storageKey = previousScanKey || `security_scan_${currentReport.url}`;
+    const history = JSON.parse(localStorage.getItem('security_scan_history') || '[]');
+    history.push(scanData);
+    
+    // Keep only last 10 scans
+    if (history.length > 10) {
+      history.splice(0, history.length - 10);
+    }
+    localStorage.setItem('security_scan_history', JSON.stringify(history));
+
+    // Compare with previous scan if available
+    if (history.length >= 2) {
+      const previousScan = history[history.length - 2];
+      return this.compareScans(scanData, previousScan);
+    }
+
+    return {
+      isNewScan: true,
+      message: 'First scan - no historical data available for comparison',
+      scanData
+    };
+  }
+
+  compareScans(current, previous) {
+    const comparison = {
+      isNewScan: false,
+      url: current.url,
+      previousScanTime: previous.timestamp,
+      currentScanTime: current.timestamp,
+      timeDifference: this.calculateTimeDifference(previous.timestamp, current.timestamp),
+      riskScoreChange: current.riskScore - previous.riskScore,
+      riskLevelChanged: current.riskLevel !== previous.riskLevel,
+      previousRiskLevel: previous.riskLevel,
+      currentRiskLevel: current.riskLevel,
+      issueCountChange: current.issueCount - previous.issueCount,
+      severityChanges: {
+        critical: current.criticalCount - previous.criticalCount,
+        high: current.highCount - previous.highCount,
+        medium: current.mediumCount - previous.mediumCount,
+        low: current.lowCount - previous.lowCount
+      },
+      newIssues: this.findNewIssues(current.issues, previous.issues),
+      resolvedIssues: this.findResolvedIssues(current.issues, previous.issues),
+      trend: this.calculateTrend(current, previous),
+      recommendations: []
+    };
+
+    // Generate recommendations based on comparison
+    if (comparison.riskScoreChange > 10) {
+      comparison.recommendations.push({
+        type: 'regression',
+        message: `Risk score increased by ${comparison.riskScoreChange} points`,
+        action: 'Investigate recent changes that may have introduced vulnerabilities'
+      });
+    }
+
+    if (comparison.riskScoreChange < -10) {
+      comparison.recommendations.push({
+        type: 'improvement',
+        message: `Risk score decreased by ${Math.abs(comparison.riskScoreChange)} points`,
+        action: 'Continue current security practices'
+      });
+    }
+
+    if (comparison.newIssues.length > 0) {
+      comparison.recommendations.push({
+        type: 'new_issues',
+        message: `${comparison.newIssues.length} new issues detected`,
+        action: 'Review and address new vulnerabilities'
+      });
+    }
+
+    if (comparison.resolvedIssues.length > 0) {
+      comparison.recommendations.push({
+        type: 'resolved',
+        message: `${comparison.resolvedIssues.length} issues resolved`,
+        action: 'Verify fixes are complete and effective'
+      });
+    }
+
+    return comparison;
+  }
+
+  calculateTimeDifference(previousTime, currentTime) {
+    const prev = new Date(previousTime);
+    const curr = new Date(currentTime);
+    const diffMs = curr - prev;
+    const diffHours = Math.round(diffMs / (1000 * 60 * 60));
+    const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+
+    if (diffHours < 24) {
+      return `${diffHours} hours ago`;
+    }
+    return `${diffDays} days ago`;
+  }
+
+  findNewIssues(currentIssues, previousIssues) {
+    const previousNames = new Set(previousIssues.map(i => i.name));
+    return currentIssues.filter(i => !previousNames.has(i.name));
+  }
+
+  findResolvedIssues(currentIssues, previousIssues) {
+    const currentNames = new Set(currentIssues.map(i => i.name));
+    return previousIssues.filter(i => !currentNames.has(i.name));
+  }
+
+  calculateTrend(current, previous) {
+    const scoreDiff = current.riskScore - previous.riskScore;
+    if (scoreDiff > 5) return 'worsening';
+    if (scoreDiff < -5) return 'improving';
+    return 'stable';
   }
 
   getSeverityForCheck(checkName) {
