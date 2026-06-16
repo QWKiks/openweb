@@ -217,7 +217,11 @@
 | Advanced XSS | 6 | 6 | ✅ |
 | Advanced Crypto | 5 | 5 | ✅ |
 | Infrastructure Deep | 5 | 5 | ✅ |
-| **Total** | **234** | **166** | **71%** |
+| Penetration Testing | 5 | 0 | 🔵 |
+| Threat Intelligence | 5 | 0 | 🔵 |
+| Compliance Reporting | 5 | 0 | 🔵 |
+| Continuous Monitoring | 5 | 0 | 🔵 |
+| **Total** | **254** | **166** | **65%** |
 
 ### Previously Completed (from original TODO)
 - C1–C9: ✅ Done
@@ -433,3 +437,37 @@
 - [x] **INFRA-03**: Web cache poisoning deep — глубокое отравление кэша.
 - [x] **INFRA-04**: Server-Side Request Forgery — SSRF через сервер.
 - [x] **INFRA-05**: Subdomain takeover — захват поддоменов.
+
+---
+
+## Security Deep Analysis — Level 21: Penetration Testing Mode
+
+- [ ] **PEN-01**: Vulnerability verification — верификация найденных уязвимостей.
+- [ ] **PEN-02**: Exploitability assessment — оценка возможности эксплуатации.
+- [ ] **PEN-03**: Impact analysis — анализ реального воздействия.
+- [ ] **PEN-04**: Attack simulation — симуляция атаки на найденные векторы.
+- [ ] **PEN-05**: Risk quantification — количественная оценка рисков.
+
+## Security Deep Analysis — Level 22: Threat Intelligence
+
+- [ ] **TI-01**: Domain reputation — проверка репутации домена.
+- [ ] **TI-02**: IP blacklist check — проверка IP в blacklist.
+- [ ] **TI-03**: CVE correlation — корреляция с известными CVE.
+- [ ] **TI-04**: Malware indicators — индикаторы malware.
+- [ ] **TI-05**: Phishing detection — обнаружение фишинга.
+
+## Security Deep Analysis — Level 23: Compliance Reporting
+
+- [ ] **COMP-01**: OWASP Top 10 — чеклист OWASP Top 10 2021.
+- [ ] **COMP-02**: PCI-DSS — проверка соответствия PCI-DSS.
+- [ ] **COMP-03**: GDPR — проверка соответствия GDPR.
+- [ ] **COMP-04**: HIPAA — проверка соответствия HIPAA.
+- [ ] **COMP-05**: SOC 2 — проверка соответствия SOC 2.
+
+## Security Deep Analysis — Level 24: Continuous Monitoring
+
+- [ ] **CM-01**: Webhook alerts — алерты через webhook.
+- [ ] **CM-02**: Scheduled scanning — сканирование по расписанию.
+- [ ] **CM-03**: Regression detection — обнаружение регрессий.
+- [ ] **CM-04**: Change tracking — отслеживание изменений.
+- [ ] **CM-05**: Trend analysis — анализ трендов.
