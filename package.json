@@ -13,6 +13,7 @@
     "daemon": "node src/daemon.js",
     "mcp": "node mcp/server.js",
     "setup-mcp": "node scripts/setup-mcp.js",
+    "setup-mcp:all": "node scripts/setup-mcp.js --debug",
     "build:chrome": "node scripts/build.js chrome",
     "build:firefox": "node scripts/build.js firefox",
     "build:edge": "node scripts/build.js edge",
