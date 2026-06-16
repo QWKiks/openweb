@@ -205,14 +205,14 @@
 | Bug Fixes | 6 | 0 | 🟠 |
 | Improvements | 12 | 0 | ⚪ |
 | Tests | 10 | 5 | 🟡 |
-| DAST | 6 | 0 | 🔵 |
+| DAST | 6 | 6 | ✅ |
 | SCA | 5 | 0 | 🔵 |
 | Auth Deep Testing | 6 | 0 | 🔵 |
 | Business Logic | 5 | 0 | 🔵 |
 | Server Config | 5 | 0 | 🔵 |
 | ML-based Risk | 5 | 0 | 🔵 |
 | Real-time Monitoring | 5 | 0 | 🔵 |
-| **Total** | **200** | **96** | **48%** |
+| **Total** | **200** | **102** | **51%** |
 
 ### Previously Completed (from original TODO)
 - C1–C9: ✅ Done
@@ -327,12 +327,12 @@
 
 ## Security Deep Analysis — Level 9: DAST (Dynamic Application Security Testing)
 
-- [ ] **DAST-01**: XSS payload injection — инъекция XSS payloads в формы и URL параметры.
-- [ ] **DAST-02**: SQL injection fuzzing — тестирование SQL injection через параметры.
-- [ ] **DAST-03**: Header fuzzing — fuzzing HTTP заголовков для обнаружения уязвимостей.
-- [ ] **DAST-04**: Cookie manipulation — тестирование манипуляции с куки.
-- [ ] **DAST-05**: Form parameter tampering — тестирование.hidden полей и цен.
-- [ ] **DAST-06**: Input validation bypass — обход валидации входных данных.
+- [x] **DAST-01**: XSS payload injection — инъекция XSS payloads в формы и URL параметры.
+- [x] **DAST-02**: SQL injection fuzzing — тестирование SQL injection через параметры.
+- [x] **DAST-03**: Header fuzzing — fuzzing HTTP заголовков для обнаружения уязвимостей.
+- [x] **DAST-04**: Cookie manipulation — тестирование манипуляции с куки.
+- [x] **DAST-05**: Form parameter tampering — тестирование.hidden полей и цен.
+- [x] **DAST-06**: Input validation bypass — обход валидации входных данных.
 
 ## Security Deep Analysis — Level 10: SCA (Software Composition Analysis)
 
