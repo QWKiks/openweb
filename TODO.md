@@ -283,12 +283,12 @@
 
 ## Security Improvements — Framework-Specific
 
-- [ ] **SECFW-01**: React security checks — dangerouslySetInnerHTML, development mode.
-- [ ] **SECFW-02**: Vue.js security checks — v-html directive, development mode.
-- [ ] **SECFW-03**: Angular security checks — bypassSecurityTrust, innerHTML binding.
-- [ ] **SECFW-04**: Next.js security checks — SSR exposure, API routes.
-- [ ] **SECFW-05**: WordPress security checks — XML-RPC, user enumeration.
-- [ ] **SECFW-06**: Shopify security checks — store security, API access.
+- [x] **SECFW-01**: React security checks — dangerouslySetInnerHTML, development mode.
+- [x] **SECFW-02**: Vue.js security checks — v-html directive, development mode.
+- [x] **SECFW-03**: Angular security checks — bypassSecurityTrust, innerHTML binding.
+- [x] **SECFW-04**: Next.js security checks — SSR exposure, API routes.
+- [x] **SECFW-05**: WordPress security checks — XML-RPC, user enumeration.
+- [x] **SECFW-06**: Shopify security checks — store security, API access.
 
 ## Security Improvements — Report Format
 
@@ -305,6 +305,7 @@
 - [ ] **SECINT-03**: Console integration — проверка ошибок.
 - [ ] **SECINT-04**: Evaluate integration — выполнение тестов.
 - [ ] **SECINT-05**: Real-time monitoring — отслеживание изменений.
+- [ ] перехват graphql 
 
 ## Security Improvements — False Positive Reduction
 

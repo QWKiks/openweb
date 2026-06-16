@@ -2192,6 +2192,18 @@ export class SecurityScanTool {
             ]
           });
           break;
+        case 'Shopify':
+          checks.push({
+            framework: 'Shopify',
+            checks: [
+              { name: 'Storefront API exposure', risk: 'MEDIUM', check: () => document.body.innerHTML.includes('Storefront-API') || document.body.innerHTML.includes('shopify-buy') },
+              { name: 'Admin API key exposure', risk: 'HIGH', check: () => document.body.innerHTML.includes('X-Shopify-Access-Token') || document.body.innerHTML.includes('admin/api') },
+              { name: 'Checkout bypass', risk: 'MEDIUM', check: () => document.body.innerHTML.includes('/cart/change') || document.body.innerHTML.includes('/cart/add') },
+              { name: 'Customer data exposure', risk: 'MEDIUM', check: () => document.body.innerHTML.includes('customer_id') || document.body.innerHTML.includes('customer_email') },
+              { name: 'Shop domain leakage', risk: 'LOW', check: () => document.body.innerHTML.includes('.myshopify.com') }
+            ]
+          });
+          break;
       }
     }
 
