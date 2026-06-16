@@ -412,6 +412,21 @@ export class SecurityScanTool {
       } catch (e) {
         report.authAnalysis = { error: e.message };
       }
+
+      // Deep API Security Testing (Level 16)
+      report.apiSecurity = await this.runAPISecurityTests();
+
+      // Advanced Injection Testing (Level 17)
+      report.advancedInjection = await this.runAdvancedInjectionTests();
+
+      // Advanced XSS Testing (Level 18)
+      report.advancedXSS = await this.runAdvancedXSSTests();
+
+      // Advanced Cryptographic Testing (Level 19)
+      report.advancedCrypto = await this.runAdvancedCryptoTests();
+
+      // Infrastructure Deep Testing (Level 20)
+      report.infrastructureDeep = await this.runInfrastructureDeepTests();
     }
 
     // Context-aware analysis to reduce false positives
@@ -3099,5 +3114,303 @@ export class SecurityScanTool {
       informationGathering: 'Remove version numbers and debug info'
     };
     return fixMap[checkName] || 'Review and fix the security issue';
+  }
+
+  // ============ LEVEL 16: API SECURITY DEEP TESTING ============
+
+  async runAPISecurityTests() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { graphql: {}, rest: {}, jwt: {}, oauth: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+
+        // GraphQL introspection
+        results.graphql.detected = body.indexOf('graphql') !== -1 || body.indexOf('__schema') !== -1 || body.indexOf('__type') !== -1;
+        results.graphql.apolloClient = !!(window.__APOLLO_CLIENT__ || window.__APOLLO_STATE__);
+        results.graphql.introspectionEnabled = body.indexOf('__schema') !== -1;
+        results.summary.total++;
+        if (results.graphql.introspectionEnabled) results.summary.issues++;
+
+        // REST API discovery
+        var apiPatterns = ['/api/', '/v1/', '/v2/', '/rest/'];
+        results.rest.endpoints = [];
+        for (var i = 0; i < apiPatterns.length; i++) {
+          if (body.indexOf(apiPatterns[i]) !== -1) results.rest.endpoints.push(apiPatterns[i]);
+        }
+        results.rest.detected = results.rest.endpoints.length > 0;
+        results.summary.total++;
+
+        // JWT analysis
+        var cookies = document.cookie.split(';');
+        results.jwt.tokens = [];
+        for (var c = 0; c < cookies.length; c++) {
+          var parts = cookies[c].trim().split('=');
+          var value = parts.slice(1).join('=');
+          if (value && value.match(/^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$/)) {
+            try {
+              var header = JSON.parse(atob(value.split('.')[0].replace(/-/g, '+').replace(/_/g, '/')));
+              results.jwt.tokens.push({ name: parts[0], algorithm: header.alg, noneAlgorithm: header.alg === 'none' });
+              if (header.alg === 'none') results.summary.issues++;
+            } catch(e) {}
+          }
+        }
+        results.jwt.found = results.jwt.tokens.length > 0;
+        results.summary.total++;
+
+        // OAuth analysis
+        var url = window.location.href;
+        results.oauth.hasClientId = url.indexOf('client_id=') !== -1;
+        results.oauth.hasRedirectUri = url.indexOf('redirect_uri=') !== -1;
+        results.oauth.hasState = url.indexOf('state=') !== -1;
+        if (results.oauth.hasClientId && !results.oauth.hasState) results.summary.issues++;
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 17: ADVANCED INJECTION ============
+
+  async runAdvancedInjectionTests() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { nosql: {}, template: {}, xpath: {}, crlf: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+        var url = window.location.href;
+
+        // NoSQL injection
+        var nosqlOps = ['$gt', '$ne', '$regex', '$where', '$exists', '$in', '$nin', '$or', '$and', '$not'];
+        results.nosql.operators = [];
+        for (var i = 0; i < nosqlOps.length; i++) {
+          if (body.indexOf(nosqlOps[i]) !== -1 || url.indexOf(nosqlOps[i]) !== -1) {
+            results.nosql.operators.push(nosqlOps[i]);
+          }
+        }
+        results.nosql.vulnerable = results.nosql.operators.length > 0;
+        results.summary.total++;
+        if (results.nosql.vulnerable) results.summary.issues++;
+
+        // Template injection patterns
+        var dollarSign = String.fromCharCode(36);
+        var templatePatterns = ['{{', '}}', '{%', '%}', dollarSign+'{', '#'+dollarSign+'{', '<%', dollarSign+'{{'];
+        results.template.patterns = [];
+        for (var t = 0; t < templatePatterns.length; t++) {
+          var count = 0;
+          var idx = 0;
+          while ((idx = body.indexOf(templatePatterns[t], idx)) !== -1) {
+            count++;
+            idx++;
+            if (count > 50) break;
+          }
+          if (count > 0 && count < 50) results.template.patterns.push({ pattern: templatePatterns[t], count: count });
+        }
+        results.template.detected = results.template.patterns.length > 0;
+        results.summary.total++;
+
+        // CRLF injection
+        var crlfPatterns = ['%0D%0A', '%0A%0D', '\\r\\n', '\\n\\r'];
+        results.crlf.found = [];
+        for (var c = 0; c < crlfPatterns.length; c++) {
+          if (body.indexOf(crlfPatterns[c]) !== -1 || url.indexOf(crlfPatterns[c]) !== -1) {
+            results.crlf.found.push(crlfPatterns[c]);
+          }
+        }
+        results.crlf.vulnerable = results.crlf.found.length > 0;
+        results.summary.total++;
+        if (results.crlf.vulnerable) results.summary.issues++;
+
+        // XPath injection indicators
+        results.xpath.hasXPath = body.indexOf('xpath') !== -1 || body.indexOf('XPath') !== -1;
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 18: ADVANCED XSS ============
+
+  async runAdvancedXSSTests() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { domClobbering: {}, cssInjection: {}, svgXss: {}, blindXss: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+
+        // DOM clobbering
+        var domSinks = ['document.domain', 'document.location', 'document.URL', 'document.referrer', 'window.location'];
+        results.domClobbering.sinks = [];
+        for (var d = 0; d < domSinks.length; d++) {
+          var count = 0;
+          var idx = 0;
+          while ((idx = body.indexOf(domSinks[d], idx)) !== -1) {
+            count++;
+            idx++;
+          }
+          if (count > 0) results.domClobbering.sinks.push({ sink: domSinks[d], count: count });
+        }
+        results.domClobbering.detected = results.domClobbering.sinks.length > 0;
+        results.summary.total++;
+        if (results.domClobbering.detected) results.summary.issues++;
+
+        // CSS injection
+        var cssPatterns = ['expression(', 'javascript:', 'behavior:', '-moz-binding', '@import'];
+        results.cssInjection.patterns = [];
+        for (var c = 0; c < cssPatterns.length; c++) {
+          var count = 0;
+          var idx = 0;
+          while ((idx = body.indexOf(cssPatterns[c], idx)) !== -1) {
+            count++;
+            idx++;
+          }
+          if (count > 0) results.cssInjection.patterns.push({ pattern: cssPatterns[c], count: count });
+        }
+        results.cssInjection.detected = results.cssInjection.patterns.length > 0;
+        results.summary.total++;
+        if (results.cssInjection.detected) results.summary.issues++;
+
+        // SVG XSS
+        results.svgXss.svgElements = document.querySelectorAll('svg').length;
+        var svgXssPatterns = ['onload=', 'onerror=', 'onmouseover=', 'onfocus='];
+        results.svgXss.dangerousAttrs = [];
+        for (var s = 0; s < svgXssPatterns.length; s++) {
+          if (body.toLowerCase().indexOf(svgXssPatterns[s]) !== -1) {
+            results.svgXss.dangerousAttrs.push(svgXssPatterns[s]);
+          }
+        }
+        results.svgXss.vulnerable = results.svgXss.dangerousAttrs.length > 0;
+        results.summary.total++;
+        if (results.svgXss.vulnerable) results.summary.issues++;
+
+        // Blind XSS indicators (input fields that could store payloads)
+        var inputs = document.querySelectorAll('input[type=text], textarea, input[type=email]');
+        results.blindXss.inputFields = inputs.length;
+        results.blindXss.hasRichEditor = body.indexOf('contenteditable') !== -1 || body.indexOf('tinymce') !== -1 || body.indexOf('ckeditor') !== -1;
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 19: ADVANCED CRYPTO ============
+
+  async runAdvancedCryptoTests() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { weakAlgorithms: {}, prng: {}, keyManagement: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+
+        // Weak algorithms
+        var weakPatterns = ['md5', 'sha1', 'DES', 'RC4', 'MD5', 'SHA1', 'createHash', 'createCipher'];
+        results.weakAlgorithms.found = [];
+        for (var w = 0; w < weakPatterns.length; w++) {
+          var count = 0;
+          var idx = 0;
+          while ((idx = body.indexOf(weakPatterns[w], idx)) !== -1) {
+            count++;
+            idx++;
+          }
+          if (count > 0) results.weakAlgorithms.found.push({ algorithm: weakPatterns[w], count: count });
+        }
+        results.weakAlgorithms.detected = results.weakAlgorithms.found.length > 0;
+        results.summary.total++;
+        if (results.weakAlgorithms.detected) results.summary.issues++;
+
+        // PRNG detection
+        results.prng.mathRandom = (body.match(/Math\\.random/gi) || []).length;
+        results.prng.cryptoRandom = (body.match(/crypto\\.getRandomValues/gi) || []).length;
+        results.prng.weak = results.prng.mathRandom > 0 && results.prng.cryptoRandom === 0;
+        results.summary.total++;
+        if (results.prng.weak) results.summary.issues++;
+
+        // Key management
+        results.keyManagement.hardcodedKeys = (body.match(/api[_-]?key['"\\s]*[:=]/gi) || []).length;
+        results.keyManagement.secrets = (body.match(/secret[_-]?key['"\\s]*[:=]/gi) || []).length;
+        results.keyManagement.exposed = results.keyManagement.hardcodedKeys > 0 || results.keyManagement.secrets > 0;
+        results.summary.total++;
+        if (results.keyManagement.exposed) results.summary.issues++;
+
+        // Web Crypto API usage
+        results.webCryptoAvailable = !!(window.crypto && window.crypto.subtle);
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 20: INFRASTRUCTURE DEEP ============
+
+  async runInfrastructureDeepTests() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { dnsRebinding: {}, httpSmuggling: {}, cachePoisoning: {}, ssrf: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+
+        // DNS rebinding
+        var localScripts = document.querySelectorAll('script[src]');
+        var localCount = 0;
+        for (var i = 0; i < localScripts.length; i++) {
+          try {
+            var url = new URL(localScripts[i].src);
+            if (url.hostname === location.hostname || url.hostname === 'localhost' || url.hostname === '127.0.0.1') localCount++;
+          } catch(e) {}
+        }
+        results.dnsRebinding.localScripts = localCount;
+        results.dnsRebinding.hasRebindingKeywords = body.indexOf('dns') !== -1 && body.indexOf('rebind') !== -1;
+        results.summary.total++;
+
+        // HTTP smuggling indicators
+        var smugglingPatterns = ['Transfer-Encoding', 'Content-Length', 'TE:', 'chunked'];
+        results.httpSmuggling.found = [];
+        for (var h = 0; h < smugglingPatterns.length; h++) {
+          if (body.indexOf(smugglingPatterns[h]) !== -1) {
+            results.httpSmuggling.found.push(smugglingPatterns[h]);
+          }
+        }
+        results.httpSmuggling.indicators = results.httpSmuggling.found.length;
+        results.summary.total++;
+
+        // Cache poisoning vectors
+        var cacheHeaders = ['X-Forwarded-For', 'X-Real-IP', 'X-Original-URL', 'X-Rewrite-URL'];
+        results.cachePoisoning.vectors = [];
+        for (var ch = 0; ch < cacheHeaders.length; ch++) {
+          if (body.indexOf(cacheHeaders[ch]) !== -1) {
+            results.cachePoisoning.vectors.push(cacheHeaders[ch]);
+          }
+        }
+        results.cachePoisoning.possible = results.cachePoisoning.vectors.length > 0;
+        results.summary.total++;
+
+        // SSRF indicators
+        var ssrfPatterns = ['localhost', '127.0.0.1', 'internal', 'private', 'metadata'];
+        results.ssrf.found = [];
+        for (var s = 0; s < ssrfPatterns.length; s++) {
+          if (body.indexOf(ssrfPatterns[s]) !== -1) {
+            results.ssrf.found.push(ssrfPatterns[s]);
+          }
+        }
+        results.ssrf.indicators = results.ssrf.found.length;
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
   }
 }
