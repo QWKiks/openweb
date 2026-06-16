@@ -234,7 +234,12 @@
 | Admin/Debug Detection | 2 | 2 | ✅ |
 | Source Code Exposure | 2 | 2 | ✅ |
 | Default Credentials | 2 | 2 | ✅ |
-| **Total** | **293** | **213** | **73%** |
+| Backend Vulnerabilities | 6 | 6 | ✅ |
+| Frontend Vulnerabilities Deep | 6 | 6 | ✅ |
+| API Security Deep | 4 | 4 | ✅ |
+| Cryptographic Deep | 4 | 4 | ✅ |
+| Infrastructure Advanced | 4 | 4 | ✅ |
+| **Total** | **321** | **237** | **74%** |
 
 ### Previously Completed (from original TODO)
 - C1–C9: ✅ Done
@@ -556,3 +561,42 @@
 
 - [x] **CRED-01**: Default passwords — дефолтные пароли.
 - [x] **CRED-02**: Pre-filled credentials — предзаполненные учетные данные.
+
+## Security Deep Analysis — Level 38: Backend Vulnerabilities
+
+- [x] **BACK-01**: XXE (XML External Entity) — индикаторы XXE.
+- [x] **BACK-02**: Deserialization — индикаторы десериализации.
+- [x] **BACK-03**: IDOR — индикаторы IDOR.
+- [x] **BACK-04**: File upload — анализ загрузки файлов.
+- [x] **BACK-05**: Host header injection — инъекция Host header.
+- [x] **BACK-06**: Response splitting — разделение ответов.
+
+## Security Deep Analysis — Level 39: Frontend Vulnerabilities Deep
+
+- [x] **FRONT-01**: Prototype pollution — загрязнение прототипов.
+- [x] **FRONT-02**: Open redirect — открытый редирект.
+- [x] **FRONT-03**: Clickjacking — кликджекинг.
+- [x] **FRONT-04**: Autofill exploitation — эксплуатация автозаполнения.
+- [x] **FRONT-05**: Third-party scripts — уязвимости сторонних скриптов.
+- [x] **FRONT-06**: WebRTC IP leak — утечка IP через WebRTC.
+
+## Security Deep Analysis — Level 40: API Security Deep
+
+- [x] **APIDEEP-01**: BOLA/IDOR — BOLA/IDOR уязвимости.
+- [x] **APIDEEP-02**: Mass assignment — массовое присвоение.
+- [x] **APIDEEP-03**: Excessive data exposure — чрезмерное раскрытие данных.
+- [x] **APIDEEP-04**: Broken function level auth — нарушение авторизации.
+
+## Security Deep Analysis — Level 41: Cryptographic Deep
+
+- [x] **CRYPTODEEP-01**: Padding oracle — padding oracle индикаторы.
+- [x] **CRYPTODEEP-02**: Side-channel attacks — атаки побочного канала.
+- [x] **CRYPTODEEP-03**: Weak hash detection — обнаружение слабых хешей.
+- [x] **CRYPTODEEP-04**: Key strength analysis — анализ силы ключей.
+
+## Security Deep Analysis — Level 42: Infrastructure Advanced
+
+- [x] **INFRAADV-01**: TLS analysis — анализ TLS.
+- [x] **INFRAADV-02**: Certificate analysis — анализ сертификатов.
+- [x] **INFRAADV-03**: DNS analysis — анализ DNS.
+- [x] **INFRAADV-04**: CDN detection — обнаружение CDN.

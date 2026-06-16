@@ -496,6 +496,21 @@ export class SecurityScanTool {
 
       // Default Credentials (Level 37)
       report.defaultCredentials = await this.runDefaultCredentialsDetection();
+
+      // Backend Vulnerabilities (Level 38)
+      report.backendVulns = await this.runBackendVulnerabilities();
+
+      // Frontend Vulnerabilities Deep (Level 39)
+      report.frontendVulns = await this.runFrontendVulnerabilitiesDeep();
+
+      // API Security Deep (Level 40)
+      report.apiSecurityDeep = await this.runAPISecurityDeep();
+
+      // Cryptographic Deep (Level 41)
+      report.cryptoDeep = await this.runCryptographicDeep();
+
+      // Infrastructure Deep Advanced (Level 42)
+      report.infraAdvanced = await this.runInfrastructureAdvanced();
     }
 
     // Context-aware analysis to reduce false positives
@@ -4650,6 +4665,265 @@ export class SecurityScanTool {
         results.forms.hasDefaults = results.forms.defaultCredentials.length > 0;
         results.summary.total++;
         if (results.forms.hasDefaults) results.summary.issues++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 38: BACKEND VULNERABILITIES ============
+
+  async runBackendVulnerabilities() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { xxe: {}, deserialization: {}, idor: {}, fileUpload: {}, hostHeader: {}, responseSplitting: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+
+        // XXE (XML External Entity) indicators
+        results.xxe.hasXML = body.indexOf('<?xml') !== -1 || body.indexOf('<!DOCTYPE') !== -1;
+        results.xxe.hasXMLParser = body.indexOf('DOMParser') !== -1 || body.indexOf('XMLHttpRequest') !== -1;
+        results.xxe.vulnerable = results.xxe.hasXML && !body.indexOf('entities') !== -1;
+        results.summary.total++;
+        if (results.xxe.vulnerable) results.summary.issues++;
+
+        // Deserialization indicators
+        results.deserialization.hasJSONParse = body.indexOf('JSON.parse') !== -1;
+        results.deserialization.hasEval = body.indexOf('eval(') !== -1;
+        results.deserialization.hasFunction = body.indexOf('Function(') !== -1;
+        results.deserialization.risky = results.deserialization.hasEval || results.deserialization.hasFunction;
+        results.summary.total++;
+        if (results.deserialization.risky) results.summary.issues++;
+
+        // IDOR indicators
+        results.idor.hasURLParams = window.location.search.length > 1;
+        results.idor.hasNumericIDs = /[?&](id|user|item|order)=[0-9]+/.test(window.location.href);
+        results.idor.hasUUID = /[?&](id|token)=[a-f0-9-]{36}/.test(window.location.href);
+        results.idor.vulnerable = results.idor.hasNumericIDs;
+        results.summary.total++;
+        if (results.idor.vulnerable) results.summary.issues++;
+
+        // File upload
+        results.fileUpload.hasFileInput = document.querySelectorAll('input[type=file]').length > 0;
+        results.fileUpload.acceptRestrictions = Array.from(document.querySelectorAll('input[type=file]')).some(function(f) { return f.hasAttribute('accept'); });
+        results.summary.total++;
+
+        // Host header injection
+        results.hostHeader.hasHost = document.querySelector('meta[name=host]') !== null;
+        results.hostHeader.suspicious = body.indexOf('Host:') !== -1 && body.indexOf('X-Forwarded-Host') === -1;
+        results.summary.total++;
+
+        // Response splitting (CRLF)
+        results.responseSplitting.hasCRLF = body.indexOf('\\r\\n') !== -1 || body.indexOf('%0D%0A') !== -1;
+        results.responseSplitting.vulnerable = results.responseSplitting.hasCRLF;
+        results.summary.total++;
+        if (results.responseSplitting.vulnerable) results.summary.issues++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 39: FRONTEND VULNERABILITIES DEEP ============
+
+  async runFrontendVulnerabilitiesDeep() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { prototype: {}, openRedirect: {}, clickjacking: {}, autofill: {}, thirdParty: {}, webrtc: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+
+        // Prototype pollution (deep)
+        results.prototype.hasMerge = body.indexOf('merge(') !== -1 || body.indexOf('extend(') !== -1;
+        results.prototype.hasObjectAssign = body.indexOf('Object.assign') !== -1;
+        results.prototype.hasSpread = body.indexOf('...') !== -1;
+        results.prototype.risky = results.prototype.hasMerge;
+        results.summary.total++;
+        if (results.prototype.risky) results.summary.issues++;
+
+        // Open redirect (deep)
+        var redirectParams = ['redirect', 'return', 'next', 'goto', 'url', 'dest', 'continue', 'redir'];
+        results.openRedirect.params = [];
+        for (var r = 0; r < redirectParams.length; r++) {
+          if (window.location.search.indexOf(redirectParams[r] + '=') !== -1) {
+            results.openRedirect.params.push(redirectParams[r]);
+          }
+        }
+        results.openRedirect.vulnerable = results.openRedirect.params.length > 0;
+        results.summary.total++;
+        if (results.openRedirect.vulnerable) results.summary.issues++;
+
+        // Clickjacking (deep)
+        results.clickjacking.isFramed = window.self !== window.top;
+        results.clickjacking.hasXFrameOptions = document.querySelector('meta[http-equiv=X-Frame-Options]') !== null;
+        results.clickjacking.vulnerable = results.clickjacking.isFramed && !results.clickjacking.hasXFrameOptions;
+        results.summary.total++;
+        if (results.clickjacking.vulnerable) results.summary.issues++;
+
+        // Autofill exploitation
+        results.autofill.hasAutofill = document.querySelectorAll('[autocomplete]').length > 0;
+        results.autofill.sensitiveFields = document.querySelectorAll('input[autocomplete*=cc], input[autocomplete*=email], input[autocomplete*=tel]').length;
+        results.summary.total++;
+
+        // Third-party script vulnerabilities
+        var scripts = document.querySelectorAll('script[src]');
+        var external = Array.from(scripts).filter(function(s) {
+          try { return new URL(s.src).hostname !== location.hostname; } catch(e) { return false; }
+        });
+        results.thirdParty.total = external.length;
+        results.thirdParty.withoutSRI = external.filter(function(s) { return !s.hasAttribute('integrity'); }).length;
+        results.thirdParty.risky = results.thirdParty.withoutSRI > 0;
+        results.summary.total++;
+        if (results.thirdParty.risky) results.summary.issues++;
+
+        // WebRTC IP leak
+        results.webrtc.available = 'RTCPeerConnection' in window;
+        results.webrtc.potentialLeak = results.webrtc.available;
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 40: API SECURITY DEEP ============
+
+  async runAPISecurityDeep() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { bola: {}, massAssignment: {}, excessiveData: {}, brokenAuth: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+        var url = window.location.href;
+
+        // BOLA/IDOR (deep)
+        results.bola.hasNumericIDs = /[?&](id|user_id|account_id|order_id)=[0-9]+/.test(url);
+        results.bola.hasSequentialIDs = /[?&]id=[0-9]+/.test(url);
+        results.bola.hasUUIDs = /[?&][a-f0-9-]{36}/.test(url);
+        results.bola.vulnerable = results.bola.hasNumericIDs;
+        results.summary.total++;
+        if (results.bola.vulnerable) results.summary.issues++;
+
+        // Mass assignment indicators
+        results.massAssignment.hasPutMethod = body.indexOf('PUT') !== -1;
+        results.massAssignment.hasPatchMethod = body.indexOf('PATCH') !== -1;
+        results.massAssignment.hasFormWithHidden = document.querySelectorAll('form input[type=hidden]').length > 0;
+        results.massAssignment.vulnerable = results.massAssignment.hasFormWithHidden && (results.massAssignment.hasPutMethod || results.massAssignment.hasPatchMethod);
+        results.summary.total++;
+        if (results.massAssignment.vulnerable) results.summary.issues++;
+
+        // Excessive data exposure
+        results.excessiveData.hasDebugInfo = body.indexOf('stack') !== -1 && body.indexOf('trace') !== -1;
+        results.excessiveData.hasVerboseErrors = body.indexOf('Error:') !== -1 && body.indexOf('at line') !== -1;
+        results.excessiveData.exposed = results.excessiveData.hasDebugInfo || results.excessiveData.hasVerboseErrors;
+        results.summary.total++;
+        if (results.excessiveData.exposed) results.summary.issues++;
+
+        // Broken function level authorization
+        results.brokenAuth.hasAdminPaths = ['/admin', '/manage', '/dashboard', '/settings'].some(function(p) {
+          return url.toLowerCase().indexOf(p) !== -1;
+        });
+        results.brokenAuth.vulnerable = results.brokenAuth.hasAdminPaths;
+        results.summary.total++;
+        if (results.brokenAuth.vulnerable) results.summary.issues++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 41: CRYPTOGRAPHIC DEEP ============
+
+  async runCryptographicDeep() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { padding: {}, sideChannel: {}, weakHash: {}, keyStrength: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+
+        // Padding oracle indicators
+        results.padding.hasPadding = body.indexOf('padding') !== -1;
+        results.padding.hasCrypto = body.indexOf('crypto') !== -1;
+        results.padding.potentialOracle = results.padding.hasPadding && results.padding.hasCrypto;
+        results.summary.total++;
+
+        // Side-channel attack indicators
+        results.sideChannel.hasTiming = body.indexOf('Date.now') !== -1 || body.indexOf('performance.now') !== -1;
+        results.sideChannel.hasErrorMessages = body.indexOf('catch') !== -1 && body.indexOf('error') !== -1;
+        results.sideChannel.potentialLeak = results.sideChannel.hasTiming && results.sideChannel.hasErrorMessages;
+        results.summary.total++;
+        if (results.sideChannel.potentialLeak) results.summary.issues++;
+
+        // Weak hash detection (deep)
+        var weakHashes = ['md5', 'sha1', 'MD5', 'SHA1', 'createHash'];
+        results.weakHash.found = [];
+        for (var h = 0; h < weakHashes.length; h++) {
+          var count = (body.match(new RegExp(weakHashes[h], 'gi')) || []).length;
+          if (count > 0) results.weakHash.found.push({ algorithm: weakHashes[h], count: count });
+        }
+        results.weakHash.vulnerable = results.weakHash.found.length > 0;
+        results.summary.total++;
+        if (results.weakHash.vulnerable) results.summary.issues++;
+
+        // Key strength analysis
+        results.keyStrength.hardcodedKeys = (body.match(/api[_-]?key['"\\s]*[:=]/gi) || []).length;
+        results.keyStrength.weakKeys = (body.match(/key['"\\s]*[:=]['"]\\w{1,16}['"]/gi) || []).length;
+        results.keyStrength.exposed = results.keyStrength.hardcodedKeys > 0 || results.keyStrength.weakKeys > 0;
+        results.summary.total++;
+        if (results.keyStrength.exposed) results.summary.issues++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 42: INFRASTRUCTURE ADVANCED ============
+
+  async runInfrastructureAdvanced() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { tls: {}, certificate: {}, dns: {}, cdn: {}, summary: { total: 0, issues: 0 } };
+
+        // TLS analysis
+        results.tls.isHTTPS = window.location.protocol === 'https:';
+        results.tls.isSecureContext = window.isSecureContext;
+        results.tls.hsts = !!document.querySelector('meta[http-equiv=Strict-Transport-Security]');
+        results.tls.vulnerable = results.tls.isHTTPS && !results.tls.hsts;
+        results.summary.total++;
+        if (results.tls.vulnerable) results.summary.issues++;
+
+        // Certificate analysis (limited client-side)
+        results.certificate.valid = results.tls.isHTTPS;
+        results.certificate.issuer = null;
+        results.summary.total++;
+
+        // DNS analysis
+        results.dns.isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+        results.dns.isPrivate = /^(10\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.|127\\.)/.test(window.location.hostname);
+        results.summary.total++;
+
+        // CDN detection
+        var body = document.body.innerHTML;
+        var cdnPatterns = ['cloudflare', 'akamai', 'fastly', 'cloudfront', 'cdn'];
+        results.cdn.detected = [];
+        for (var c = 0; c < cdnPatterns.length; c++) {
+          if (body.toLowerCase().indexOf(cdnPatterns[c]) !== -1) {
+            results.cdn.detected.push(cdnPatterns[c]);
+          }
+        }
+        results.cdn.uses = results.cdn.detected.length > 0;
+        results.summary.total++;
 
         return results;
       })()`,
