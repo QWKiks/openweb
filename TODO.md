@@ -206,13 +206,13 @@
 | Improvements | 12 | 0 | ⚪ |
 | Tests | 10 | 5 | 🟡 |
 | DAST | 6 | 6 | ✅ |
-| SCA | 5 | 0 | 🔵 |
+| SCA | 5 | 5 | ✅ |
 | Auth Deep Testing | 6 | 0 | 🔵 |
 | Business Logic | 5 | 0 | 🔵 |
 | Server Config | 5 | 0 | 🔵 |
 | ML-based Risk | 5 | 0 | 🔵 |
 | Real-time Monitoring | 5 | 0 | 🔵 |
-| **Total** | **200** | **102** | **51%** |
+| **Total** | **200** | **107** | **54%** |
 
 ### Previously Completed (from original TODO)
 - C1–C9: ✅ Done
@@ -336,11 +336,11 @@
 
 ## Security Deep Analysis — Level 10: SCA (Software Composition Analysis)
 
-- [ ] **SCA-01**: Dependency vulnerability scan — проверка npm/pip packages на CVE.
-- [ ] **SCA-02**: SRI hash verification — проверка SRI для всех внешних скриптов.
-- [ ] **SCA-03**: CDN version audit — анализ версий CDN на устаревшие.
-- [ ] **SCA-04**: License compliance — проверка лицензий зависимостей.
-- [ ] **SCA-05**: Outdated dependencies — обнаружение устаревших пакетов.
+- [x] **SCA-01**: Dependency vulnerability scan — проверка npm/pip packages на CVE.
+- [x] **SCA-02**: SRI hash verification — проверка SRI для всех внешних скриптов.
+- [x] **SCA-03**: CDN version audit — анализ версий CDN на устаревшие.
+- [x] **SCA-04**: License compliance — проверка лицензий зависимостей.
+- [x] **SCA-05**: Outdated dependencies — обнаружение устаревших пакетов.
 
 ## Security Deep Analysis — Level 11: Authentication Deep Testing
 
