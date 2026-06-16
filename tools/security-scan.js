@@ -457,6 +457,45 @@ export class SecurityScanTool {
 
       // Continuous Monitoring (Level 24)
       report.continuousMonitoring = await this.runContinuousMonitoring(report);
+
+      // Storage Security (Level 25)
+      report.storageSecurity = await this.runStorageSecurity();
+
+      // Cookie Attribute Deep (Level 26)
+      report.cookieSecurity = await this.runCookieAttributeDeep();
+
+      // CSP Deep Analysis (Level 27)
+      report.cspDeep = await this.runCSPDeepAnalysis();
+
+      // Fingerprinting Detection (Level 28)
+      report.fingerprinting = await this.runFingerprintingDetection();
+
+      // Privacy Leak Detection (Level 29)
+      report.privacyLeaks = await this.runPrivacyLeakDetection();
+
+      // Exposed Secrets Detection (Level 30)
+      report.exposedSecrets = await this.runExposedSecretsDetection();
+
+      // Service Worker Security (Level 31)
+      report.serviceWorkerSecurity = await this.runServiceWorkerSecurity();
+
+      // Link Security (Level 32)
+      report.linkSecurity = await this.runLinkSecurity();
+
+      // Browser Permissions (Level 33)
+      report.browserPermissions = await this.runBrowserPermissions();
+
+      // Timing Attack Analysis (Level 34)
+      report.timingAttacks = await this.runTimingAttackAnalysis();
+
+      // Admin/Debug Detection (Level 35)
+      report.adminDebug = await this.runAdminDebugDetection();
+
+      // Source Code Exposure (Level 36)
+      report.sourceExposure = await this.runSourceExposureDetection();
+
+      // Default Credentials (Level 37)
+      report.defaultCredentials = await this.runDefaultCredentialsDetection();
     }
 
     // Context-aware analysis to reduce false positives
@@ -4032,6 +4071,585 @@ export class SecurityScanTool {
           results.alerts.warnings.push('Script count increasing');
         }
         results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 25: STORAGE SECURITY ============
+
+  async runStorageSecurity() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { localStorage: {}, sessionStorage: {}, indexedDB: {}, summary: { total: 0, issues: 0 } };
+
+        // LocalStorage analysis
+        results.localStorage.items = Object.keys(localStorage).length;
+        results.localStorage.keys = Object.keys(localStorage);
+        results.localStorage.sensitiveKeys = Object.keys(localStorage).filter(function(key) {
+          var lower = key.toLowerCase();
+          return lower.indexOf('token') !== -1 || lower.indexOf('password') !== -1 ||
+                 lower.indexOf('secret') !== -1 || lower.indexOf('key') !== -1 ||
+                 lower.indexOf('auth') !== -1 || lower.indexOf('session') !== -1 ||
+                 lower.indexOf('credit') !== -1 || lower.indexOf('ssn') !== -1;
+        });
+        results.localStorage.piiKeys = Object.keys(localStorage).filter(function(key) {
+          var lower = key.toLowerCase();
+          return lower.indexOf('email') !== -1 || lower.indexOf('phone') !== -1 ||
+                 lower.indexOf('name') !== -1 || lower.indexOf('address') !== -1;
+        });
+        results.localStorage.hasSensitive = results.localStorage.sensitiveKeys.length > 0;
+        results.summary.total++;
+        if (results.localStorage.hasSensitive) results.summary.issues++;
+
+        // SessionStorage analysis
+        results.sessionStorage.items = Object.keys(sessionStorage).length;
+        results.sessionStorage.keys = Object.keys(sessionStorage);
+        results.sessionStorage.sensitiveKeys = Object.keys(sessionStorage).filter(function(key) {
+          var lower = key.toLowerCase();
+          return lower.indexOf('token') !== -1 || lower.indexOf('password') !== -1 ||
+                 lower.indexOf('secret') !== -1 || lower.indexOf('auth') !== -1;
+        });
+        results.sessionStorage.hasSensitive = results.sessionStorage.sensitiveKeys.length > 0;
+        results.summary.total++;
+        if (results.sessionStorage.hasSensitive) results.summary.issues++;
+
+        // IndexedDB check
+        results.indexedDB.available = 'indexedDB' in window;
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 26: COOKIE ATTRIBUTE DEEP ============
+
+  async runCookieAttributeDeep() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { cookies: [], summary: { total: 0, issues: 0 } };
+        var cookieStr = document.cookie;
+        if (!cookieStr) { results.summary.total++; return results; }
+
+        var cookies = cookieStr.split(';');
+        for (var i = 0; i < cookies.length; i++) {
+          var parts = cookies[i].trim().split('=');
+          var name = parts[0];
+          var value = parts.slice(1).join('=');
+
+          var cookie = {
+            name: name,
+            valueLength: value.length,
+            isSession: name.toLowerCase().indexOf('session') !== -1 || name.toLowerCase().indexOf('sid') !== -1,
+            isAuth: name.toLowerCase().indexOf('auth') !== -1 || name.toLowerCase().indexOf('token') !== -1,
+            isCSRF: name.toLowerCase().indexOf('csrf') !== -1,
+            weakValue: value.length < 16,
+            predictable: /^[0-9]+$/.test(value) || /^[a-z]+$/.test(value)
+          };
+
+          // Note: Can't read Secure/HttpOnly/SameSite from JS, but we can flag issues
+          if (cookie.isSession && cookie.weakValue) {
+            cookie.issue = 'Weak session ID';
+            results.summary.issues++;
+          }
+          if (cookie.isSession && cookie.predictable) {
+            cookie.issue = 'Predictable session ID';
+            results.summary.issues++;
+          }
+
+          results.cookies.push(cookie);
+          results.summary.total++;
+        }
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 27: CSP DEEP ANALYSIS ============
+
+  async runCSPDeepAnalysis() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { directives: [], weaknesses: [], summary: { total: 0, issues: 0 } };
+        var meta = document.querySelector('meta[http-equiv=Content-Security-Policy]');
+        if (!meta) { results.summary.total++; return results; }
+
+        var csp = meta.getAttribute('content');
+        var directives = csp.split(';').map(function(d) { return d.trim(); }).filter(Boolean);
+
+        var weakPatterns = {
+          'unsafe-inline': { severity: 'HIGH', issue: 'Allows inline scripts/styles' },
+          'unsafe-eval': { severity: 'CRITICAL', issue: 'Allows eval() and similar' },
+          'unsafe-hashes': { severity: 'MEDIUM', issue: 'Allows specific inline handlers' },
+          '*': { severity: 'HIGH', issue: 'Wildcard allows any source' },
+          'data:': { severity: 'MEDIUM', issue: 'Allows data URIs' },
+          'blob:': { severity: 'MEDIUM', issue: 'Allows blob URIs' },
+          'http:': { severity: 'HIGH', issue: 'Allows insecure HTTP' },
+          'https:': { severity: 'LOW', issue: 'Allows any HTTPS source' }
+        };
+
+        var missingCritical = ['object-src', 'base-uri', 'form-action', 'frame-ancestors'];
+
+        for (var d = 0; d < directives.length; d++) {
+          var parts = directives[d].split(' ');
+          var name = parts[0];
+          var values = parts.slice(1);
+
+          var directive = { name: name, values: values, weaknesses: [] };
+
+          for (var v = 0; v < values.length; v++) {
+            for (var pattern in weakPatterns) {
+              if (values[v] === pattern || values[v].indexOf(pattern) !== -1) {
+                directive.weaknesses.push({ pattern: pattern, severity: weakPatterns[pattern].severity, issue: weakPatterns[pattern].issue });
+                results.summary.issues++;
+              }
+            }
+          }
+
+          results.directives.push(directive);
+          results.summary.total++;
+        }
+
+        // Check missing critical directives
+        for (var m = 0; m < missingCritical.length; m++) {
+          var found = directives.some(function(d) { return d.indexOf(missingCritical[m]) === 0; });
+          if (!found) {
+            results.weaknesses.push({ directive: missingCritical[m], severity: 'HIGH', issue: 'Missing critical CSP directive' });
+            results.summary.issues++;
+          }
+        }
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 28: FINGERPRINTING DETECTION ============
+
+  async runFingerprintingDetection() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { canvas: {}, webgl: {}, audio: {}, font: {}, summary: { total: 0, issues: 0 } };
+
+        // Canvas fingerprinting
+        try {
+          var canvas = document.createElement('canvas');
+          var ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.textBaseline = 'top';
+            ctx.font = '14px Arial';
+            ctx.fillText('fingerprint', 0, 0);
+            results.canvas.available = true;
+            results.canvas.fingerprint = canvas.toDataURL().length > 100;
+          }
+        } catch(e) { results.canvas.available = false; }
+        results.summary.total++;
+
+        // WebGL fingerprinting
+        try {
+          var canvas2 = document.createElement('canvas');
+          var gl = canvas2.getContext('webgl') || canvas2.getContext('experimental-webgl');
+          if (gl) {
+            results.webgl.available = true;
+            results.webgl.vendor = gl.getParameter(gl.VENDOR);
+            results.webgl.renderer = gl.getParameter(gl.RENDERER);
+            results.webgl.fingerprint = results.webgl.vendor.length > 0 && results.webgl.renderer.length > 0;
+          }
+        } catch(e) { results.webgl.available = false; }
+        results.summary.total++;
+
+        // Audio fingerprinting
+        try {
+          var AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) {
+            var actx = new AudioContext();
+            results.audio.available = true;
+            results.audio.sampleRate = actx.sampleRate;
+            actx.close();
+          }
+        } catch(e) { results.audio.available = false; }
+        results.summary.total++;
+
+        // Font detection
+        results.font.detected = document.fonts && document.fonts.size > 0;
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 29: PRIVACY LEAK DETECTION ============
+
+  async runPrivacyLeakDetection() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { emails: {}, phones: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+        var text = document.body.textContent;
+
+        // Email detection
+        var emailRegex = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/g;
+        var emails = text.match(emailRegex) || [];
+        results.emails.found = emails.length;
+        results.emails.unique = [...new Set(emails)].slice(0, 10);
+        results.emails.hasSensitive = emails.some(function(e) { return e.indexOf('admin') !== -1 || e.indexOf('support') !== -1; });
+        results.summary.total++;
+        if (results.emails.found > 5) results.summary.issues++;
+
+        // Phone detection
+        var phoneRegex = /(?:\\+?[0-9]{1,3}[-. ]?)?\\(?[0-9]{3}\\)?[-. ]?[0-9]{3}[-. ]?[0-9]{4}/g;
+        var phones = text.match(phoneRegex) || [];
+        results.phones.found = phones.length;
+        results.phones.unique = [...new Set(phones)].slice(0, 5);
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 30: EXPOSED SECRETS DETECTION ============
+
+  async runExposedSecretsDetection() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { apiKeys: {}, tokens: {}, passwords: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+        var scripts = Array.from(document.querySelectorAll('script:not([src])')).map(function(s) { return s.textContent; }).join(' ');
+
+        // API key patterns
+        var apiKeyPatterns = [
+          { pattern: /api[_-]?key['"\\s]*[:=]['"](.*?)['"]/gi, name: 'API Key' },
+          { pattern: /apikey['"\\s]*[:=]['"](.*?)['"]/gi, name: 'APIKey' },
+          { pattern: /secret[_-]?key['"\\s]*[:=]['"](.*?)['"]/gi, name: 'Secret Key' },
+          { pattern: /access[_-]?token['"\\s]*[:=]['"](.*?)['"]/gi, name: 'Access Token' },
+          { pattern: /client[_-]?secret['"\\s]*[:=]['"](.*?)['"]/gi, name: 'Client Secret' }
+        ];
+
+        results.apiKeys.found = [];
+        for (var k = 0; k < apiKeyPatterns.length; k++) {
+          var matches = scripts.match(apiKeyPatterns[k].pattern);
+          if (matches) {
+            results.apiKeys.found.push({ type: apiKeyPatterns[k].name, count: matches.length });
+            results.summary.issues++;
+          }
+        }
+        results.apiKeys.exposed = results.apiKeys.found.length > 0;
+        results.summary.total++;
+
+        // Token patterns
+        var tokenPatterns = [
+          /bearer['"\\s]+[a-zA-Z0-9._-]+/gi,
+          /jwt['"\\s]+[a-zA-Z0-9._-]+/gi,
+          /token['"\\s]*[:=]['"](.*?)['"]/gi
+        ];
+        results.tokens.found = 0;
+        for (var t = 0; t < tokenPatterns.length; t++) {
+          var matches = scripts.match(tokenPatterns[t]);
+          if (matches) results.tokens.found += matches.length;
+        }
+        results.tokens.exposed = results.tokens.found > 0;
+        results.summary.total++;
+        if (results.tokens.exposed) results.summary.issues++;
+
+        // Password patterns
+        var passwordPatterns = [
+          /password['"\\s]*[:=]['"](.*?)['"]/gi,
+          /passwd['"\\s]*[:=]['"](.*?)['"]/gi,
+          /pwd['"\\s]*[:=]['"](.*?)['"]/gi
+        ];
+        results.passwords.found = 0;
+        for (var p = 0; p < passwordPatterns.length; p++) {
+          var matches = scripts.match(passwordPatterns[p]);
+          if (matches) results.passwords.found += matches.length;
+        }
+        results.passwords.exposed = results.passwords.found > 0;
+        results.summary.total++;
+        if (results.passwords.exposed) results.summary.issues++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 31: SERVICE WORKER SECURITY ============
+
+  async runServiceWorkerSecurity() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { registered: false, scope: null, summary: { total: 0, issues: 0 } };
+
+        if ('serviceWorker' in navigator) {
+          results.registered = navigator.serviceWorker.controller !== null;
+          if (results.registered) {
+            results.scope = navigator.serviceWorker.controller.scriptURL;
+          }
+        }
+        results.summary.total++;
+
+        // Check for SW-related vulnerabilities
+        var body = document.body.innerHTML;
+        results.hasCacheAPI = body.indexOf('caches') !== -1;
+        results.hasPushAPI = body.indexOf('PushManager') !== -1;
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 32: LINK SECURITY ============
+
+  async runLinkSecurity() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { externalLinks: {}, tabnabbing: {}, summary: { total: 0, issues: 0 } };
+        var links = document.querySelectorAll('a[href]');
+
+        // External links analysis
+        var external = [];
+        var sameTarget = [];
+        for (var i = 0; i < links.length; i++) {
+          try {
+            var url = new URL(links[i].href);
+            if (url.hostname !== location.hostname) {
+              external.push({ href: links[i].href.substring(0, 100), target: links[i].target, rel: links[i].rel });
+            }
+            // Tabnabbing check
+            if (links[i].target === '_blank' && (!links[i].rel || links[i].rel.indexOf('noopener') === -1)) {
+              sameTarget.push(links[i].href.substring(0, 100));
+            }
+          } catch(e) {}
+        }
+        results.externalLinks.count = external.length;
+        results.externalLinks.samples = external.slice(0, 10);
+        results.summary.total++;
+
+        // Tabnabbing (reverse tabnabbing)
+        results.tabnabbing.links = sameTarget;
+        results.tabnabbing.vulnerable = sameTarget.length > 0;
+        results.summary.total++;
+        if (results.tabnabbing.vulnerable) results.summary.issues++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 33: BROWSER PERMISSIONS ============
+
+  async runBrowserPermissions() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { requested: [], summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+
+        // Permissions API
+        var permissions = ['geolocation', 'notifications', 'camera', 'microphone', 'midi', 'push', 'clipboard-read', 'clipboard-write'];
+        for (var i = 0; i < permissions.length; i++) {
+          if (body.indexOf(permissions[i]) !== -1) {
+            results.requested.push(permissions[i]);
+          }
+        }
+        results.summary.total++;
+
+        // Check for risky permissions
+        results.risky = results.requested.filter(function(p) {
+          return p === 'camera' || p === 'microphone' || p === 'geolocation' || p === 'clipboard-read';
+        });
+        results.summary.total++;
+        if (results.risky.length > 0) results.summary.issues++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 34: TIMING ATTACK ANALYSIS ============
+
+  async runTimingAttackAnalysis() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { highResTiming: {}, sideChannels: {}, summary: { total: 0, issues: 0 } };
+
+        // High-resolution timing
+        results.highResTiming.performanceNow = typeof performance.now === 'function';
+        results.highResTiming.dateNow = typeof Date.now === 'function';
+        results.summary.total++;
+
+        // Side channel indicators
+        var body = document.body.innerHTML;
+        results.sideChannels.imgTiming = (body.match(/img\\.onload|img\\.onerror|new Image/gi) || []).length;
+        results.sideChannels.corsTiming = body.indexOf('crossOrigin') !== -1;
+        results.sideChannels.sriTiming = body.indexOf('integrity') !== -1;
+        results.summary.total++;
+
+        // Cache timing
+        results.cacheTiming = body.indexOf('If-None-Match') !== -1 || body.indexOf('If-Modified-Since') !== -1;
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 35: ADMIN/DEBUG DETECTION ============
+
+  async runAdminDebugDetection() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { admin: {}, debug: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+        var url = window.location.href;
+
+        // Admin panel detection
+        var adminPatterns = ['/admin', '/dashboard', '/manage', '/cpanel', '/wp-admin', '/phpmyadmin', '/adminer'];
+        results.admin.found = [];
+        for (var a = 0; a < adminPatterns.length; a++) {
+          if (url.toLowerCase().indexOf(adminPatterns[a]) !== -1 || body.toLowerCase().indexOf(adminPatterns[a]) !== -1) {
+            results.admin.found.push(adminPatterns[a]);
+          }
+        }
+        results.admin.detected = results.admin.found.length > 0;
+        results.summary.total++;
+        if (results.admin.detected) results.summary.issues++;
+
+        // Debug mode detection
+        var debugPatterns = ['debug', 'DEBUG', 'devtools', 'console.log', 'debugger', 'development', 'webpack'];
+        results.debug.found = [];
+        for (var d = 0; d < debugPatterns.length; d++) {
+          if (body.indexOf(debugPatterns[d]) !== -1) {
+            results.debug.found.push(debugPatterns[d]);
+          }
+        }
+        results.debug.detected = results.debug.found.length > 0;
+        results.summary.total++;
+        if (results.debug.detected) results.summary.issues++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 36: SOURCE CODE EXPOSURE ============
+
+  async runSourceExposureDetection() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { sensitiveFiles: {}, summary: { total: 0, issues: 0 } };
+
+        // Sensitive file patterns
+        var sensitivePatterns = [
+          '.git', '.svn', '.cvs', '.DS_Store', '.env', '.htaccess',
+          'wp-config.php', 'config.php', 'database.yml', '.htpasswd',
+          'backup', '.sql', '.dump', 'phpinfo', '.log'
+        ];
+
+        results.sensitiveFiles.found = [];
+        var links = document.querySelectorAll('a[href]');
+        for (var i = 0; i < links.length; i++) {
+          for (var s = 0; s < sensitivePatterns.length; s++) {
+            if (links[i].href.toLowerCase().indexOf(sensitivePatterns[s]) !== -1) {
+              results.sensitiveFiles.found.push({ file: sensitivePatterns[s], href: links[i].href.substring(0, 100) });
+            }
+          }
+        }
+
+        // Check current URL
+        for (var s2 = 0; s2 < sensitivePatterns.length; s2++) {
+          if (window.location.href.toLowerCase().indexOf(sensitivePatterns[s2]) !== -1) {
+            results.sensitiveFiles.found.push({ file: sensitivePatterns[s2], href: window.location.href.substring(0, 100) });
+          }
+        }
+
+        results.sensitiveFiles.exposed = results.sensitiveFiles.found.length > 0;
+        results.summary.total++;
+        if (results.sensitiveFiles.exposed) results.summary.issues++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 37: DEFAULT CREDENTIALS ============
+
+  async runDefaultCredentialsDetection() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { forms: {}, summary: { total: 0, issues: 0 } };
+
+        // Check forms for default credential indicators
+        var forms = document.querySelectorAll('form');
+        results.forms.total = forms.length;
+
+        var defaultPatterns = ['admin', 'root', 'user', 'test', 'demo', 'guest'];
+        var defaultPasswords = ['password', '123456', 'admin', 'root', 'test', 'demo'];
+
+        results.forms.defaultCredentials = [];
+
+        for (var f = 0; f < forms.length; f++) {
+          var inputs = forms[f].querySelectorAll('input');
+          for (var i = 0; i < inputs.length; i++) {
+            var value = (inputs[i].value || '').toLowerCase();
+            var name = (inputs[i].name || '').toLowerCase();
+
+            // Check for pre-filled credentials
+            if (inputs[i].type === 'password' && defaultPasswords.indexOf(value) !== -1) {
+              results.forms.defaultCredentials.push({ field: inputs[i].name, value: value });
+            }
+            // Check for default username
+            if ((inputs[i].type === 'text' || inputs[i].type === 'email') && defaultPatterns.indexOf(value) !== -1) {
+              results.forms.defaultCredentials.push({ field: inputs[i].name, value: value });
+            }
+          }
+        }
+
+        results.forms.hasDefaults = results.forms.defaultCredentials.length > 0;
+        results.summary.total++;
+        if (results.forms.hasDefaults) results.summary.issues++;
 
         return results;
       })()`,

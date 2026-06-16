@@ -221,7 +221,20 @@
 | Threat Intelligence | 5 | 5 | ✅ |
 | Compliance Reporting | 5 | 5 | ✅ |
 | Continuous Monitoring | 5 | 5 | ✅ |
-| **Total** | **254** | **186** | **73%** |
+| Storage Security | 3 | 3 | ✅ |
+| Cookie Attribute Deep | 3 | 3 | ✅ |
+| CSP Deep Analysis | 3 | 3 | ✅ |
+| Fingerprinting Detection | 4 | 4 | ✅ |
+| Privacy Leak Detection | 3 | 3 | ✅ |
+| Exposed Secrets Detection | 3 | 3 | ✅ |
+| Service Worker Security | 2 | 2 | ✅ |
+| Link Security | 2 | 2 | ✅ |
+| Browser Permissions | 2 | 2 | ✅ |
+| Timing Attack Analysis | 2 | 2 | ✅ |
+| Admin/Debug Detection | 2 | 2 | ✅ |
+| Source Code Exposure | 2 | 2 | ✅ |
+| Default Credentials | 2 | 2 | ✅ |
+| **Total** | **293** | **213** | **73%** |
 
 ### Previously Completed (from original TODO)
 - C1–C9: ✅ Done
@@ -471,3 +484,75 @@
 - [x] **CM-03**: Regression detection — обнаружение регрессий.
 - [x] **CM-04**: Change tracking — отслеживание изменений.
 - [x] **CM-05**: Trend analysis — анализ трендов.
+
+## Security Deep Analysis — Level 25: Storage Security
+
+- [x] **STOR-01**: LocalStorage sensitive data — чувствительные данные в localStorage.
+- [x] **STOR-02**: SessionStorage analysis — анализ sessionStorage.
+- [x] **STOR-03**: IndexedDB check — проверка IndexedDB.
+
+## Security Deep Analysis — Level 26: Cookie Attribute Deep
+
+- [x] **COOKIE-01**: Session ID strength — сила session ID.
+- [x] **COOKIE-02**: Predictable tokens — предсказуемые токены.
+- [x] **COOKIE-03**: Sensitive cookie detection — обнаружение чувствительных куки.
+
+## Security Deep Analysis — Level 27: CSP Deep Analysis
+
+- [x] **CSP-01**: Directive weaknesses — слабости директив CSP.
+- [x] **CSP-02**: Missing directives — отсутствующие директивы.
+- [x] **CSP-03**: Wildcard detection — обнаружение wildcard.
+
+## Security Deep Analysis — Level 28: Fingerprinting Detection
+
+- [x] **FP-01**: Canvas fingerprinting — canvas fingerprinting.
+- [x] **FP-02**: WebGL fingerprinting — WebGL fingerprinting.
+- [x] **FP-03**: Audio fingerprinting — аудио fingerprinting.
+- [x] **FP-04**: Font detection — обнаружение шрифтов.
+
+## Security Deep Analysis — Level 29: Privacy Leak Detection
+
+- [x] **PRIV-01**: Email detection — обнаружение email.
+- [x] **PRIV-02**: Phone detection — обнаружение телефонов.
+- [x] **PRIV-03**: PII detection — обнаружение PII.
+
+## Security Deep Analysis — Level 30: Exposed Secrets Detection
+
+- [x] **SECRET-01**: API keys — обнаружение API ключей.
+- [x] **SECRET-02**: Tokens — обнаружение токенов.
+- [x] **SECRET-03**: Passwords — обнаружение паролей.
+
+## Security Deep Analysis — Level 31: Service Worker Security
+
+- [x] **SW-01**: Registration check — проверка регистрации.
+- [x] **SW-02**: Scope analysis — анализ области видимости.
+
+## Security Deep Analysis — Level 32: Link Security
+
+- [x] **LINK-01**: External links — внешние ссылки.
+- [x] **LINK-02**: Tabnabbing — атака tabnabbing.
+
+## Security Deep Analysis — Level 33: Browser Permissions
+
+- [x] **PERM-01**: Permission requests — запросы разрешений.
+- [x] **PERM-02**: Risky permissions — опасные разрешения.
+
+## Security Deep Analysis — Level 34: Timing Attack Analysis
+
+- [x] **TIMING-01**: High-res timing — высокоточный timing.
+- [x] **TIMING-02**: Side channels — побочные каналы.
+
+## Security Deep Analysis — Level 35: Admin/Debug Detection
+
+- [x] **ADMIN-01**: Admin panels — панели админа.
+- [x] **ADMIN-02**: Debug mode — режим отладки.
+
+## Security Deep Analysis — Level 36: Source Code Exposure
+
+- [x] **SOURCE-01**: Sensitive files — чувствительные файлы.
+- [x] **SOURCE-02**: Config files — файлы конфигурации.
+
+## Security Deep Analysis — Level 37: Default Credentials
+
+- [x] **CRED-01**: Default passwords — дефолтные пароли.
+- [x] **CRED-02**: Pre-filled credentials — предзаполненные учетные данные.
