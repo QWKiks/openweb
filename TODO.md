@@ -309,7 +309,7 @@
 
 ## Security Improvements — False Positive Reduction
 
-- [ ] **SECFP-01**: Context-aware analysis — определение контекста использования.
-- [ ] **SECFP-02**: Sanitization detection — определение санитизации.
-- [ ] **SECFP-03**: Development mode detection — определение dev/repro.
-- [ ] **SECFP-04**: Framework-specific rules — специфичные правила для фреймворков.
+- [x] **SECFP-01**: Context-aware analysis — определение контекста использования.
+- [x] **SECFP-02**: Sanitization detection — определение санитизации.
+- [x] **SECFP-03**: Development mode detection — определение dev/repro.
+- [x] **SECFP-04**: Framework-specific rules — специфичные правила для фреймворков.
