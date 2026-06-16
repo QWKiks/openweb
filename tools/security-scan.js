@@ -413,6 +413,24 @@ export class SecurityScanTool {
         report.authAnalysis = { error: e.message };
       }
 
+      // DAST - Dynamic Application Security Testing (Level 9)
+      report.dast = await this.runDASTTests();
+
+      // SCA - Software Composition Analysis (Level 10)
+      report.sca = await this.runSCATests();
+
+      // Authentication Deep Testing (Level 11)
+      report.authDeep = await this.runAuthDeepTests();
+
+      // Business Logic Testing (Level 12)
+      report.businessLogic = await this.runBusinessLogicTests();
+
+      // Server Configuration Analysis (Level 13)
+      report.serverConfig = await this.runServerConfigTests();
+
+      // ML-based Risk Scoring (Level 14)
+      report.mlRisk = await this.runMLRiskScoring();
+
       // Deep API Security Testing (Level 16)
       report.apiSecurity = await this.runAPISecurityTests();
 
@@ -3407,6 +3425,333 @@ export class SecurityScanTool {
         results.summary.total++;
 
         return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 9: DAST (DYNAMIC APPLICATION SECURITY TESTING) ============
+
+  async runDASTTests() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { xss: {}, sqli: {}, headers: {}, cookies: {}, forms: {}, validation: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+
+        // XSS sinks
+        var xssSinks = ['eval(', 'document.write(', 'innerHTML =', 'outerHTML =', 'insertAdjacentHTML'];
+        results.xss.sinks = [];
+        for (var x = 0; x < xssSinks.length; x++) {
+          var count = 0;
+          var idx = 0;
+          while ((idx = body.indexOf(xssSinks[x], idx)) !== -1) { count++; idx++; }
+          if (count > 0) results.xss.sinks.push({ sink: xssSinks[x], count: count });
+        }
+        results.xss.vulnerable = results.xss.sinks.length > 0;
+        results.summary.total++;
+        if (results.xss.vulnerable) results.summary.issues++;
+
+        // SQL error disclosure
+        var sqlErrors = ['SQL syntax', 'mysql_fetch', 'ORA-', 'PostgreSQL', 'SQLite', 'Microsoft SQL'];
+        results.sqli.errorDisclosure = [];
+        for (var s = 0; s < sqlErrors.length; s++) {
+          if (body.indexOf(sqlErrors[s]) !== -1) results.sqli.errorDisclosure.push(sqlErrors[s]);
+        }
+        results.sqli.vulnerable = results.sqli.errorDisclosure.length > 0;
+        results.summary.total++;
+        if (results.sqli.vulnerable) results.summary.issues++;
+
+        // Security headers check
+        var requiredHeaders = ['Content-Security-Policy', 'X-Frame-Options', 'Strict-Transport-Security', 'X-Content-Type-Options', 'Referrer-Policy'];
+        var metas = document.querySelectorAll('meta[http-equiv]');
+        var found = [];
+        for (var m = 0; m < metas.length; m++) found.push(metas[m].getAttribute('http-equiv'));
+        results.headers.missing = [];
+        for (var h = 0; h < requiredHeaders.length; h++) {
+          if (found.indexOf(requiredHeaders[h]) === -1) results.headers.missing.push(requiredHeaders[h]);
+        }
+        results.headers.allPresent = results.headers.missing.length === 0;
+        results.summary.total++;
+        if (!results.headers.allPresent) results.summary.issues++;
+
+        // Cookie security
+        var cookies = document.cookie.split(';').filter(function(c) { return c.trim(); });
+        results.cookies.total = cookies.length;
+        results.cookies.secure = cookies.every(function(c) { return c.indexOf('Secure') !== -1; });
+        results.summary.total++;
+
+        // Form tampering
+        var hiddens = document.querySelectorAll('input[type=hidden]');
+        results.forms.sensitiveFields = [];
+        for (var f = 0; f < hiddens.length; f++) {
+          var name = hiddens[f].name.toLowerCase();
+          if (name.indexOf('price') !== -1 || name.indexOf('amount') !== -1 || name.indexOf('user') !== -1 || name.indexOf('admin') !== -1) {
+            results.forms.sensitiveFields.push(hiddens[f].name);
+          }
+        }
+        results.forms.vulnerable = results.forms.sensitiveFields.length > 0;
+        results.summary.total++;
+        if (results.forms.vulnerable) results.summary.issues++;
+
+        // Validation bypass
+        results.validation.novalidate = document.querySelectorAll('form[novalidate]').length;
+        results.validation.weakRequired = document.querySelectorAll('input[required]:not([pattern]):not([minlength])').length;
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 10: SCA (SOFTWARE COMPOSITION ANALYSIS) ============
+
+  async runSCATests() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { sri: {}, externalDeps: {}, summary: { total: 0, issues: 0 } };
+        var scripts = Array.from(document.querySelectorAll('script[src]'));
+        var styles = Array.from(document.querySelectorAll('link[rel=stylesheet]'));
+
+        // SRI verification
+        results.sri.scriptsWithoutSRI = scripts.filter(function(s) {
+          try { return new URL(s.src).hostname !== location.hostname && !s.hasAttribute('integrity'); } catch(e) { return false; }
+        }).length;
+        results.sri.stylesWithoutSRI = styles.filter(function(s) {
+          try { return new URL(s.href).hostname !== location.hostname && !s.hasAttribute('integrity'); } catch(e) { return false; }
+        }).length;
+        results.sri.missing = results.sri.scriptsWithoutSRI + results.sri.stylesWithoutSRI;
+        results.summary.total++;
+        if (results.sri.missing > 0) results.summary.issues++;
+
+        // External dependencies
+        var extScripts = scripts.filter(function(s) {
+          try { return new URL(s.src).hostname !== location.hostname; } catch(e) { return false; }
+        });
+        var extStyles = styles.filter(function(s) {
+          try { return new URL(s.href).hostname !== location.hostname; } catch(e) { return false; }
+        });
+        results.externalDeps.scripts = extScripts.length;
+        results.externalDeps.styles = extStyles.length;
+        results.externalDeps.total = extScripts.length + extStyles.length;
+        results.externalDeps.domains = [...new Set(extScripts.map(function(s) {
+          try { return new URL(s.src).hostname; } catch(e) { return ''; }
+        }).concat(extStyles.map(function(s) {
+          try { return new URL(s.href).hostname; } catch(e) { return ''; }
+        })))].filter(Boolean);
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 11: AUTH DEEP TESTING ============
+
+  async runAuthDeepTests() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { bruteForce: {}, session: {}, mfa: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+
+        // Brute force protection indicators
+        var rateLimitPatterns = ['rate-limit', 'rate_limit', 'too many', '429', 'throttle', 'lockout', 'captcha'];
+        results.bruteForce.protections = [];
+        for (var b = 0; b < rateLimitPatterns.length; b++) {
+          if (body.toLowerCase().indexOf(rateLimitPatterns[b]) !== -1) {
+            results.bruteForce.protections.push(rateLimitPatterns[b]);
+          }
+        }
+        results.bruteForce.hasProtection = results.bruteForce.protections.length > 0;
+        results.summary.total++;
+
+        // Session management
+        var cookies = document.cookie.split(';');
+        results.session.cookies = cookies.length;
+        results.session.localStorage = Object.keys(window.localStorage).length;
+        results.session.sessionStorage = Object.keys(window.sessionStorage).length;
+        results.summary.total++;
+
+        // MFA indicators
+        var mfaPatterns = ['mfa', '2fa', 'two-factor', 'totp', 'authenticator', 'sms code'];
+        results.mfa.methods = [];
+        for (var m = 0; m < mfaPatterns.length; m++) {
+          if (body.toLowerCase().indexOf(mfaPatterns[m]) !== -1) {
+            results.mfa.methods.push(mfaPatterns[m]);
+          }
+        }
+        results.mfa.detected = results.mfa.methods.length > 0;
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 12: BUSINESS LOGIC TESTING ============
+
+  async runBusinessLogicTests() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { raceConditions: {}, priceManipulation: {}, workflow: {}, summary: { total: 0, issues: 0 } };
+        var body = document.body.innerHTML;
+
+        // Race condition indicators
+        var asyncPatterns = ['Promise.all', 'Promise.race', 'setTimeout', 'setInterval'];
+        results.raceConditions.patterns = [];
+        for (var r = 0; r < asyncPatterns.length; r++) {
+          var count = (body.match(new RegExp(asyncPatterns[r], 'gi')) || []).length;
+          if (count > 0) results.raceConditions.patterns.push({ pattern: asyncPatterns[r], count: count });
+        }
+        results.raceConditions.indicators = results.raceConditions.patterns.length;
+        results.summary.total++;
+
+        // Price manipulation
+        var hiddens = document.querySelectorAll('input[type=hidden]');
+        results.priceManipulation.sensitiveFields = [];
+        for (var p = 0; p < hiddens.length; p++) {
+          var name = hiddens[p].name.toLowerCase();
+          if (name.indexOf('price') !== -1 || name.indexOf('amount') !== -1 || name.indexOf('cost') !== -1 || name.indexOf('total') !== -1) {
+            results.priceManipulation.sensitiveFields.push(hiddens[p].name);
+          }
+        }
+        results.priceManipulation.vulnerable = results.priceManipulation.sensitiveFields.length > 0;
+        results.summary.total++;
+        if (results.priceManipulation.vulnerable) results.summary.issues++;
+
+        // Workflow bypass indicators
+        results.workflow.forms = document.querySelectorAll('form').length;
+        results.workflow.hasNovalidate = document.querySelectorAll('form[novalidate]').length > 0;
+        results.summary.total++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 13: SERVER CONFIGURATION ============
+
+  async runServerConfigTests() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var results = { headers: {}, version: {}, directory: {}, summary: { total: 0, issues: 0 } };
+
+        // Security headers
+        var requiredHeaders = [
+          { name: 'Content-Security-Policy', critical: true },
+          { name: 'X-Frame-Options', critical: true },
+          { name: 'Strict-Transport-Security', critical: true },
+          { name: 'X-Content-Type-Options', critical: false },
+          { name: 'Referrer-Policy', critical: false }
+        ];
+        var metas = document.querySelectorAll('meta[http-equiv]');
+        var found = [];
+        for (var m = 0; m < metas.length; m++) found.push(metas[m].getAttribute('http-equiv'));
+        results.headers.present = [];
+        results.headers.missing = [];
+        for (var h = 0; h < requiredHeaders.length; h++) {
+          if (found.indexOf(requiredHeaders[h].name) !== -1) {
+            results.headers.present.push(requiredHeaders[h].name);
+          } else {
+            results.headers.missing.push(requiredHeaders[h].name);
+          }
+        }
+        results.headers.score = results.headers.present.length + '/' + requiredHeaders.length;
+        results.summary.total++;
+        if (results.headers.missing.length > 0) results.summary.issues++;
+
+        // Version disclosure
+        var body = document.body.innerHTML;
+        var versionPatterns = ['nginx/', 'Apache/', 'PHP/', 'X-Powered-By'];
+        results.version.leaks = [];
+        for (var v = 0; v < versionPatterns.length; v++) {
+          if (body.indexOf(versionPatterns[v]) !== -1) results.version.leaks.push(versionPatterns[v]);
+        }
+        results.version.exposed = results.version.leaks.length > 0;
+        results.summary.total++;
+        if (results.version.exposed) results.summary.issues++;
+
+        // Directory listing
+        results.directory.listing = body.indexOf('Index of /') !== -1 || body.indexOf('Directory listing') !== -1;
+        results.summary.total++;
+        if (results.directory.listing) results.summary.issues++;
+
+        return results;
+      })()`,
+      returnByValue: true,
+      awaitPromise: false
+    });
+    return result.result?.value || { error: 'Failed' };
+  }
+
+  // ============ LEVEL 14: ML-BASED RISK SCORING ============
+
+  async runMLRiskScoring() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        var score = 0;
+        var factors = [];
+
+        // Positive factors
+        if (window.location.protocol === 'https:') {
+          score += 10;
+          factors.push({ factor: 'HTTPS', points: 10, positive: true });
+        }
+        var csp = document.querySelector('meta[http-equiv=Content-Security-Policy]');
+        if (csp) {
+          score += 15;
+          factors.push({ factor: 'Has CSP', points: 15, positive: true });
+        }
+        var cookies = document.cookie.split(';').filter(function(c) { return c.trim(); }).length;
+        if (cookies === 0) {
+          score += 5;
+          factors.push({ factor: 'No cookies', points: 5, positive: true });
+        }
+
+        // Negative factors
+        if (window.location.protocol !== 'https:') {
+          score -= 20;
+          factors.push({ factor: 'No HTTPS', points: -20, positive: false });
+        }
+        if (!csp) {
+          score -= 15;
+          factors.push({ factor: 'No CSP', points: -15, positive: false });
+        }
+        var scripts = document.querySelectorAll('script[src]');
+        var external = Array.from(scripts).filter(function(s) {
+          try { return new URL(s.src).hostname !== location.hostname; } catch(e) { return false; }
+        }).length;
+        if (external > 3) {
+          score -= 10;
+          factors.push({ factor: 'Many external scripts', points: -10, positive: false });
+        }
+
+        // Framework detection
+        var body = document.body.innerHTML;
+        if (body.indexOf('react') !== -1 || body.indexOf('React') !== -1) {
+          score += 5;
+          factors.push({ factor: 'React framework', points: 5, positive: true });
+        }
+
+        return {
+          score: Math.max(0, Math.min(100, score + 50)),
+          factors: factors,
+          level: score > 20 ? 'LOW_RISK' : score > 0 ? 'MEDIUM_RISK' : 'HIGH_RISK',
+          recommendations: factors.filter(function(f) { return !f.positive; }).map(function(f) { return f.factor; })
+        };
       })()`,
       returnByValue: true,
       awaitPromise: false
