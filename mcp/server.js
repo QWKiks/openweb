@@ -35,6 +35,7 @@ process.on('uncaughtException', (err) => { startupLog('UNCAUGHT EXCEPTION:', err
 process.on('unhandledRejection', (err) => { startupLog('UNHANDLED REJECTION:', err); });
 
 const DAEMON_URL = process.env.OPENWEB_WS_URL || "ws://127.0.0.1:10086/ws";
+const WHISPER_URL = process.env.OPENWEB_WHISPER_URL || "http://127.0.0.1:5001";
 const DEBUG = process.env.OPENWEB_DEBUG === "1" || process.env.OPENWEB_DEBUG === "true";
 
 let currentLogLevel = "info";
@@ -129,7 +130,7 @@ const NEXT_STEP_HINTS = {
   get_text: "For structured content prefer get_markdown. For raw DOM use format: 'html'.",
   get_markdown: "If extraction yields empty result, the page may need JavaScript rendering. Try navigate first.",
   network: "Use cmd: 'start' before navigation to catch all requests. Use cmd: 'history' to browse past requests without prior setup. Use cmd: 'list' to view captured.",
-  speech_to_text: "Requires a local Whisper server at http://127.0.0.1:5001 or a yt-dlp binary.",
+  speech_to_text: "Requires a local Whisper server (default http://127.0.0.1:5001, configurable via OPENWEB_WHISPER_URL) or a yt-dlp binary.",
   translate: "Uses local Whisper for translation. Ensure the server is running.",
   security_scan: "May take 30-60 seconds. Set a generous timeout in your client.",
   audit: "Run after the page is fully loaded for complete results.",
@@ -533,7 +534,7 @@ async function transcribeMedia(buffer, filename, language) {
     logDebug("Using language", language);
   }
 
-  const whisperRes = await fetch("http://127.0.0.1:5001/transcribe", {
+  const whisperRes = await fetch(`${WHISPER_URL}/transcribe`, {
     method: "POST",
     body: form,
   });
@@ -622,7 +623,7 @@ async function handleTranslate(args) {
 
   try {
     logInfo("Translating", { from: fromLang, to: toLang, length: text.length });
-    const res = await fetch("http://127.0.0.1:5001/translate", {
+    const res = await fetch(`${WHISPER_URL}/translate`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, from: fromLang, to: toLang }),
