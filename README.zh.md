@@ -116,6 +116,7 @@ npm run setup-mcp -- --remove
 | 工具 | 说明 |
 |------|------|
 | `navigate` | 打开 URL（新标签页或当前标签页） |
+| `navigate_smart` | 打开 URL + 关闭弹窗 + 截取快照（一步完成） |
 | `snapshot` | 捕获无障碍树，返回元素引用（`@e1`、`@e2`...） |
 | `screenshot` | 截取 PNG 截图 |
 | `click` | 点击元素（CSS 选择器、`@e` 引用、语义化选择器）。支持合成（默认）或物理 CDP 点击 |
@@ -124,7 +125,8 @@ npm run setup-mcp -- --remove
 | `select` | 在 `<select>` 下拉框中选择选项 |
 | `scroll` | 滚动页面或元素（下/上/顶部/底部） |
 | `get_text` | 提取纯文本、原始 HTML 或结构化页面源码与元数据 |
-| `key_type` | 在焦点元素中输入文本 |
+| `get_markdown` | 提取页面内容为 Markdown 格式 |
+| `get_element_bounds` | 获取元素的坐标和尺寸 |
 | `send_keys` | 发送组合键（Enter、Ctrl+A, Tab 等） |
 | `drag_drop` | 拖拽元素到另一个元素上 |
 | `wait` | 等待选择器、导航完成或网络空闲 |
@@ -133,14 +135,11 @@ npm run setup-mcp -- --remove
 | `find_tab` | 通过 URL 模式查找标签页 |
 | `close_tab` | 通过 ID 关闭标签页 |
 | `network` | 捕获/列出/检查 HTTP 请求 |
-| `intercept` | 阻止、重定向、修改或模拟 HTTP 请求 |
-| `cookie` | 获取、设置或删除 Cookie |
+| `state` | 管理 cookies、localStorage、sessionStorage |
 | `history` | 后退、前进或刷新页面 |
-| `viewport` | 更改视口大小和设备缩放因子 |
 | `console` | 捕获和读取浏览器控制台输出 |
 | `dialog` | 处理 JS 对话框（alert、confirm、prompt） |
 | `emulate` | 模拟移动设备、地理位置、用户代理 |
-| `session` | 保存和恢复浏览器会话状态 |
 | `speech_to_text` | 使用本地 Whisper 转录视频/音频（离线，无需 API 密钥）。可选自动翻译 |
 | `translate` | 使用 argos-translate 离线翻译文本（无需 API 密钥） |
 
@@ -265,58 +264,35 @@ OPENWEB_WS_URL=ws://192.168.1.100:10086/ws node mcp-server.js
 
 ```
 openweb/
-├── manifest.json          # Chrome 扩展清单
-├── background.js          # Service Worker 入口
-├── daemon.js              # WebSocket 守护进程 + REPL
-├── mcp-server.js          # MCP 服务器 (stdio/SSE)
-├── setup-mcp.js           # MCP 注册脚本
-├── package.json
+├── src/
+│   └── daemon.js              # WebSocket 守护进程 + REPL + 安全
+├── mcp/                       # MCP 服务器
+│   ├── server.js              # MCP 服务器核心
+│   ├── tools.js               # 工具定义（56 个工具）
+│   ├── composites.js          # 复合工作流（7 个工具）
+│   ├── workflow-engine.js     # 工作流执行引擎
+│   └── prompts.js             # 提示词模板
+├── tools/                     # 工具实现（65 个文件）
+│   ├── browser/               # 浏览器交互工具
+│   ├── security/              # 安全审计工具
+│   ├── network/               # 网络工具
+│   ├── content/               # 内容提取工具
+│   └── system/                # 系统工具
+├── lib/                       # 共享库
+│   ├── cdp.js                 # Chrome DevTools 协议
+│   ├── ws-client.js           # WebSocket 客户端
+│   ├── tab-manager.js         # 标签页跟踪
+│   └── snapshot-refs.js       # 无障碍树引用系统
+├── scripts/                   # 工具脚本
+│   ├── build.js               # 跨浏览器构建
+│   └── setup-mcp.js           # MCP 注册
 ├── services/
-│   └── whisper/           # 本地 Whisper 语音转文字服务器 & 转录存储
-├── _locales/              # 国际化 (en, ru, zh_CN)
-├── icon/                  # 扩展图标
-├── popup/                 # 扩展弹窗 UI
-│   ├── popup.html
-│   ├── popup.css
-│   └── popup.js
-├── lib/                   # 共享库
-│   ├── cdp.js             # Chrome DevTools 协议管理器
-│   ├── ws-client.js       # WebSocket 客户端（扩展端）
-│   ├── tab-manager.js     # 标签页跟踪和分组
-│   ├── snapshot-refs.js   # 无障碍树引用系统
-│   ├── i18n.js            # 运行时国际化模块
-│   └── match-pattern.js   # URL 匹配模式解析器
-└── tools/                 # 浏览器自动化工具
-    ├── registry.js        # 工具注册和分发器
-    ├── navigate.js
-    ├── click.js
-    ├── fill.js
-    ├── hover.js
-    ├── select.js
-    ├── scroll.js
-    ├── get-text.js
-    ├── snapshot.js
-    ├── screenshot.js
-    ├── evaluate.js
-    ├── key-type.js
-    ├── send-keys.js
-    ├── drag-drop.js
-    ├── wait.js
-    ├── list-tabs.js
-    ├── find-tab.js
-    ├── close-tab.js
-    ├── network.js
-    ├── intercept.js
-    ├── cookie.js
-    ├── history.js
-    ├── viewport.js
-    ├── console.js
-    ├── dialog.js
-    ├── emulate.js
-    ├── session.js
-    ├── save-as-pdf.js
-    ├── audit.js
-    └── upload.js
+│   └── whisper/               # 本地 Whisper 服务器
+├── config/                    # 清单配置
+├── popup/                     # 扩展弹窗 UI
+├── background.js              # Service Worker
+├── cli.js                     # 命令行工具
+└── package.json
 ```
 
 ## 许可证

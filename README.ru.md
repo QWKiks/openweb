@@ -116,6 +116,7 @@ npm run setup-mcp -- --remove
 | Инструмент | Описание |
 |------------|----------|
 | `navigate` | Открыть URL (новая вкладка или текущая) |
+| `navigate_smart` | Открыть URL + закрыть оверлеи + сделать снимок за один вызов |
 | `snapshot` | Снять дерево доступности с рефами элементов (`@e1`, `@e2`...) |
 | `screenshot` | Сделать скриншот в формате PNG |
 | `click` | Кликнуть элемент (CSS, `@e` реф, семантический). Поддерживает DOM-клик (default) или физический CDP-клик |
@@ -124,7 +125,8 @@ npm run setup-mcp -- --remove
 | `select` | Выбрать опцию в выпадающем списке `<select>` |
 | `scroll` | Прокрутить страницу или элемент (вниз/вверх/наверх/вниз) |
 | `get_text` | Извлечь чистый текст, исходный HTML или структурированные данные страницы |
-| `key_type` | Ввести текст в активный элемент |
+| `get_markdown` | Извлечь контент страницы в формате Markdown |
+| `get_element_bounds` | Получить координаты и размеры элемента |
 | `send_keys` | Отправить комбинацию клавиш (Enter, Ctrl+A, Tab и т.д.) |
 | `drag_drop` | Перетащить элемент и бросить на другой |
 | `wait` | Дождаться селектора, навигации или простоя сети |
@@ -133,14 +135,11 @@ npm run setup-mcp -- --remove
 | `find_tab` | Найти вкладку по шаблону URL |
 | `close_tab` | Закрыть вкладку по ID |
 | `network` | Захватить/показать/инспектировать HTTP-запросы |
-| `intercept` | Блокировать, перенаправлять, изменять или подменять HTTP-запросы |
-| `cookie` | Получить, установить или удалить cookies |
+| `state` | Управление cookies, localStorage, sessionStorage |
 | `history` | Назад, вперёд или обновить страницу |
-| `viewport` | Изменить размер viewport и device scale factor |
 | `console` | Захватить и прочитать вывод консоли браузера |
 | `dialog` | Обработать JS-диалоги (alert, confirm, prompt) |
 | `emulate` | Эмулировать мобильное устройство, геолокацию, user agent |
-| `session` | Сохранить и восстановить состояние сессии браузера |
 | `speech_to_text` | Распознать речь из видео/аудио через локальный Whisper (офлайн, без API-ключа). Опциональный авто-перевод |
 | `translate` | Перевести текст офлайн через argos-translate (без API-ключа) |
 
@@ -265,58 +264,35 @@ OPENWEB_WS_URL=ws://192.168.1.100:10086/ws node mcp-server.js
 
 ```
 openweb/
-├── manifest.json          # Манифест расширения Chrome
-├── background.js          # Точка входа service worker
-├── daemon.js              # WebSocket-демон + REPL
-├── mcp-server.js          # MCP-сервер (stdio/SSE)
-├── setup-mcp.js           # Скрипт регистрации MCP
-├── package.json
+├── src/
+│   └── daemon.js              # WebSocket-демон + REPL + безопасность
+├── mcp/                       # MCP-сервер
+│   ├── server.js              # Ядро MCP-сервера
+│   ├── tools.js               # Схемы инструментов (56 инструментов)
+│   ├── composites.js          # Композитные рабочие процессы (7 инструментов)
+│   ├── workflow-engine.js     # Движок выполнения рабочих процессов
+│   └── prompts.js             # Шаблоны промптов
+├── tools/                     # Реализации инструментов (65 файлов)
+│   ├── browser/               # Инструменты взаимодействия с браузером
+│   ├── security/              # Инструменты безопасности
+│   ├── network/               # Сетевые инструменты
+│   ├── content/               # Инструменты извлечения контента
+│   └── system/                # Системные инструменты
+├── lib/                       # Общие библиотеки
+│   ├── cdp.js                 # Chrome DevTools Protocol
+│   ├── ws-client.js           # WebSocket-клиент
+│   ├── tab-manager.js         # Отслеживание вкладок
+│   └── snapshot-refs.js       # Система рефов дерева доступности
+├── scripts/                   # Утилиты
+│   ├── build.js               # Кросс-браузерная сборка
+│   └── setup-mcp.js           # Регистрация MCP
 ├── services/
-│   └── whisper/           # Локальный Whisper-сервер & хранилище транскрипций
-├── _locales/              # Локализация (en, ru, zh_CN)
-├── icon/                  # Иконки расширения
-├── popup/                 # UI всплывающего окна
-│   ├── popup.html
-│   ├── popup.css
-│   └── popup.js
-├── lib/                   # Общие библиотеки
-│   ├── cdp.js             # Менеджер Chrome DevTools Protocol
-│   ├── ws-client.js       # WebSocket-клиент (сторона расширения)
-│   ├── tab-manager.js     # Отслеживание и группировка вкладок
-│   ├── snapshot-refs.js   # Система рефов дерева доступности
-│   ├── i18n.js            # Runtime-модуль интернационализации
-│   └── match-pattern.js   # Парсер шаблонов URL
-└── tools/                 # Инструменты автоматизации браузера
-    ├── registry.js        # Реестр и диспетчер инструментов
-    ├── navigate.js
-    ├── click.js
-    ├── fill.js
-    ├── hover.js
-    ├── select.js
-    ├── scroll.js
-    ├── get-text.js
-    ├── snapshot.js
-    ├── screenshot.js
-    ├── evaluate.js
-    ├── key-type.js
-    ├── send-keys.js
-    ├── drag-drop.js
-    ├── wait.js
-    ├── list-tabs.js
-    ├── find-tab.js
-    ├── close-tab.js
-    ├── network.js
-    ├── intercept.js
-    ├── cookie.js
-    ├── history.js
-    ├── viewport.js
-    ├── console.js
-    ├── dialog.js
-    ├── emulate.js
-    ├── session.js
-    ├── save-as-pdf.js
-    ├── audit.js
-    └── upload.js
+│   └── whisper/               # Локальный Whisper-сервер
+├── config/                    # Конфигурация манифестов
+├── popup/                     # UI всплывающего окна
+├── background.js              # Service worker
+├── cli.js                     # CLI
+└── package.json
 ```
 
 ## Лицензия

@@ -43,7 +43,19 @@ npm start
 # or: node src/daemon.js
 ```
 
-### Step 2: Register MCP with your AI Tools
+### Step 2: Load the Browser Extension
+
+1. Open `chrome://extensions` (or `edge://extensions`)
+2. Enable **Developer mode** (toggle in top right)
+3. Click **Load unpacked** and select the `openweb` project folder
+4. The OpenWeb icon appears in your toolbar
+
+### Step 3: Connect the Extension
+
+1. Click the OpenWeb icon in your toolbar
+2. Click **Connect** — the status turns green with an animated border
+
+### Step 4: Register MCP with your AI Tools
 
 ```bash
 npm run setup-mcp              # Interactive mode
@@ -60,12 +72,12 @@ openweb/
 ├── mcp/                       # MCP server layer
 │   ├── server.js              # Core MCP server
 │   ├── resources.js           # Resource definitions
-│   ├── tools.js               # Tool schemas (54 tools)
+│   ├── tools.js               # Tool schemas (56 tools)
 │   ├── composites.js          # Composite workflows (7 tools)
 │   ├── workflow-engine.js     # Workflow execution engine
 │   ├── thinking-subagent.js   # LLM-assisted decisions
 │   └── prompts.js             # Prompt templates
-├── tools/                     # Tool implementations (59 tools)
+├── tools/                     # Tool implementations (65 files)
 │   ├── browser/               # Browser interaction tools
 │   ├── security/              # Security audit tools
 │   ├── network/               # Network tools
@@ -97,22 +109,22 @@ openweb/
 └── package.json
 ```
 
-## Tools (61 total)
+## Tools (56 core + 7 composite = 63 total)
 
 ### Core Browser Tools
-`navigate` · `snapshot` · `screenshot` · `click` · `fill` · `send_keys` · `evaluate` · `hover` · `select` · `scroll` · `wait` · `upload` · `drag_drop`
+`navigate` · `navigate_smart` · `snapshot` · `screenshot` · `click` · `fill` · `send_keys` · `evaluate` · `hover` · `select` · `scroll` · `wait` · `upload` · `drag_drop`
 
 ### Content Extraction
 `get_text` · `get_markdown` · `get_element_bounds` · `extract_page` · `design_clone` · `color_palette` · `swagger_parser`
 
 ### Security & Auditing
-`security_scan` · `audit` · `coverage` · `a11y_audit` · `broken_links` · `form_audit` · `performance_audit` · `seo_audit`
+`security_scan` · `audit` · `coverage`
 
 ### Network
 `network` · `speech_to_text` · `translate` · `solve_captcha`
 
 ### Session & State
-`state` · `session` · `cookie` · `local_storage` · `history` · `bookmark` · `list_tabs` · `find_tab` · `close_tab`
+`state` (cookies, local_storage, tabs) · `list_tabs` · `find_tab` · `close_tab`
 
 ### System
 `console` · `dialog` · `emulate` · `dom_mutations` · `service_worker` · `shadow_dom` · `iframe_list` · `responsive_test`
