@@ -205,7 +205,14 @@
 | Bug Fixes | 6 | 0 | 🟠 |
 | Improvements | 12 | 0 | ⚪ |
 | Tests | 10 | 5 | 🟡 |
-| **Total** | **163** | **96** | **59%** |
+| DAST | 6 | 0 | 🔵 |
+| SCA | 5 | 0 | 🔵 |
+| Auth Deep Testing | 6 | 0 | 🔵 |
+| Business Logic | 5 | 0 | 🔵 |
+| Server Config | 5 | 0 | 🔵 |
+| ML-based Risk | 5 | 0 | 🔵 |
+| Real-time Monitoring | 5 | 0 | 🔵 |
+| **Total** | **200** | **96** | **48%** |
 
 ### Previously Completed (from original TODO)
 - C1–C9: ✅ Done
@@ -315,3 +322,63 @@
 - [x] **SECFP-02**: Sanitization detection — определение санитизации.
 - [x] **SECFP-03**: Development mode detection — определение dev/repro.
 - [x] **SECFP-04**: Framework-specific rules — специфичные правила для фреймворков.
+
+---
+
+## Security Deep Analysis — Level 9: DAST (Dynamic Application Security Testing)
+
+- [ ] **DAST-01**: XSS payload injection — инъекция XSS payloads в формы и URL параметры.
+- [ ] **DAST-02**: SQL injection fuzzing — тестирование SQL injection через параметры.
+- [ ] **DAST-03**: Header fuzzing — fuzzing HTTP заголовков для обнаружения уязвимостей.
+- [ ] **DAST-04**: Cookie manipulation — тестирование манипуляции с куки.
+- [ ] **DAST-05**: Form parameter tampering — тестирование.hidden полей и цен.
+- [ ] **DAST-06**: Input validation bypass — обход валидации входных данных.
+
+## Security Deep Analysis — Level 10: SCA (Software Composition Analysis)
+
+- [ ] **SCA-01**: Dependency vulnerability scan — проверка npm/pip packages на CVE.
+- [ ] **SCA-02**: SRI hash verification — проверка SRI для всех внешних скриптов.
+- [ ] **SCA-03**: CDN version audit — анализ версий CDN на устаревшие.
+- [ ] **SCA-04**: License compliance — проверка лицензий зависимостей.
+- [ ] **SCA-05**: Outdated dependencies — обнаружение устаревших пакетов.
+
+## Security Deep Analysis — Level 11: Authentication Deep Testing
+
+- [ ] **AUTH-01**: Brute-force protection — тестирование защиты от перебора.
+- [ ] **AUTH-02**: Rate limiting on login — проверка rate limiting на вход.
+- [ ] **AUTH-03**: Session management — анализ управления сессиями.
+- [ ] **AUTH-04**: Password policy — проверка политик паролей.
+- [ ] **AUTH-05**: Token expiration — проверка истечения токенов.
+- [ ] **AUTH-06**: Multi-factor authentication — проверка MFA.
+
+## Security Deep Analysis — Level 12: Business Logic Testing
+
+- [ ] **BIZ-01**: Race condition testing — тестирование гонок в формах.
+- [ ] **BIZ-02**: Price manipulation — манипуляция ценами через hidden fields.
+- [ ] **BIZ-03**: Workflow bypass — обход шагов в wizards.
+- [ ] **BIZ-04**: Quantity manipulation — манипуляция количеством товаров.
+- [ ] **BIZ-05**: Discount abuse — тестирование злоупотребления скидками.
+
+## Security Deep Analysis — Level 13: Server Configuration Analysis
+
+- [ ] **SRV-01**: Security headers audit — проверка security headers через HTTP.
+- [ ] **SRV-02**: TLS configuration — анализ конфигурации TLS.
+- [ ] **SRV-03**: Server version disclosure — проверка утечки версии сервера.
+- [ ] **SRV-04**: Directory listing — проверка листинга директорий.
+- [ ] **SRV-05**: Error page analysis — анализ страниц ошибок.
+
+## Security Deep Analysis — Level 14: ML-based Risk Scoring
+
+- [ ] **ML-01**: Context-aware severity — контекстно-зависимая оценка серьезности.
+- [ ] **ML-02**: Exploitability prediction — предсказание эксплуатируемости.
+- [ ] **ML-03**: Impact assessment — оценка реального воздействия.
+- [ ] **ML-04**: Priority ranking — приоритизация по реальному impact.
+- [ ] **ML-05**: False positive ML — ML для снижения false positives.
+
+## Security Deep Analysis — Level 15: Real-time Monitoring
+
+- [ ] **MON-01**: DOM mutation tracking — отслеживание изменений DOM.
+- [ ] **MON-02**: Network request interception — перехват network requests.
+- [ ] **MON-03**: Anomaly detection — детекция аномалий.
+- [ ] **MON-04**: Behavioral analysis — анализ поведения пользователя.
+- [ ] **MON-05**: Threat intelligence — интеграция с threat intelligence.
