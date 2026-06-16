@@ -62,6 +62,7 @@ function safeParseJSON(filePath) {
     return {};
   }
   const cleaned = raw
+    .replace(/"(?:[^"\\]|\\.)*"/g, (s) => s)
     .replace(/\/\/.*$/gm, "")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/,\s*([\]}])/g, "$1")
@@ -94,6 +95,20 @@ function backupFile(filePath) {
   return true;
 }
 
+function safeReadJSON(filePath) {
+  let raw;
+  try {
+    raw = readFileSync(filePath, "utf8");
+  } catch {
+    return {};
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+
 function mcpEntry(serverPath, env) {
   const entry = {
     command: "node",
@@ -123,7 +138,7 @@ const defineTargets = (os) => [
     label: "OpenAI Codex / MiMo Code",
     configPath: join(homedir(), ".codex/config.json"),
     write(cp, serverPath, env) {
-      const config = existsSync(cp) ? JSON.parse(readFileSync(cp, "utf8")) : {};
+      const config = safeReadJSON(cp);
       config.mcpServers = config.mcpServers || {};
       config.mcpServers.openweb = mcpEntry(serverPath, env);
       return JSON.stringify(config, null, 2);
@@ -134,7 +149,7 @@ const defineTargets = (os) => [
     label: "Claude Code (Anthropic)",
     configPath: join(homedir(), ".claude/settings.json"),
     write(cp, serverPath, env) {
-      const config = existsSync(cp) ? JSON.parse(readFileSync(cp, "utf8")) : {};
+      const config = safeReadJSON(cp);
       config.mcpServers = config.mcpServers || {};
       config.mcpServers.openweb = mcpEntry(serverPath, env);
       return JSON.stringify(config, null, 2);
@@ -145,7 +160,7 @@ const defineTargets = (os) => [
     label: "Claude Desktop",
     configPath: () => join(claudeDesktopConfigDir(os), "claude_desktop_config.json"),
     write(cp, serverPath, env) {
-      const config = existsSync(cp) ? JSON.parse(readFileSync(cp, "utf8")) : {};
+      const config = safeReadJSON(cp);
       config.mcpServers = config.mcpServers || {};
       config.mcpServers.openweb = mcpEntry(serverPath, env);
       return JSON.stringify(config, null, 2);
@@ -156,7 +171,7 @@ const defineTargets = (os) => [
     label: "Cursor IDE",
     configPath: join(homedir(), ".cursor/mcp.json"),
     write(cp, serverPath, env) {
-      const config = existsSync(cp) ? JSON.parse(readFileSync(cp, "utf8")) : {};
+      const config = safeReadJSON(cp);
       config.mcpServers = config.mcpServers || {};
       config.mcpServers.openweb = mcpEntry(serverPath, env);
       return JSON.stringify(config, null, 2);
@@ -186,7 +201,7 @@ const defineTargets = (os) => [
     label: "Windsurf (Codeium)",
     configPath: join(homedir(), ".codeium", "windsurf", "mcp_config.json"),
     write(cp, serverPath, env) {
-      const config = existsSync(cp) ? JSON.parse(readFileSync(cp, "utf8")) : {};
+      const config = safeReadJSON(cp);
       config.mcpServers = config.mcpServers || {};
       config.mcpServers.openweb = mcpEntry(serverPath, env);
       return JSON.stringify(config, null, 2);
@@ -213,7 +228,7 @@ const defineTargets = (os) => [
     label: "OpenCode",
     configPath: join(homedir(), ".config", "opencode", "config.json"),
     write(cp, serverPath, env) {
-      const config = existsSync(cp) ? JSON.parse(readFileSync(cp, "utf8")) : {};
+      const config = safeReadJSON(cp);
       config.mcpServers = config.mcpServers || {};
       config.mcpServers.openweb = mcpEntry(serverPath, env);
       return JSON.stringify(config, null, 2);

@@ -35,7 +35,17 @@ process.on('uncaughtException', (err) => { startupLog('UNCAUGHT EXCEPTION:', err
 process.on('unhandledRejection', (err) => { startupLog('UNHANDLED REJECTION:', err); });
 
 const DAEMON_URL = process.env.OPENWEB_WS_URL || "ws://127.0.0.1:10086/ws";
-const WHISPER_URL = process.env.OPENWEB_WHISPER_URL || "http://127.0.0.1:5001";
+const WHISPER_URL_RAW = process.env.OPENWEB_WHISPER_URL || "http://127.0.0.1:5001";
+let WHISPER_URL = WHISPER_URL_RAW;
+try {
+  const parsed = new URL(WHISPER_URL_RAW);
+  if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") {
+    startupLog(`[Warning] OPENWEB_WHISPER_URL points to non-localhost: ${parsed.hostname}`);
+  }
+} catch {
+  startupLog(`[Warning] Invalid OPENWEB_WHISPER_URL, using default`);
+  WHISPER_URL = "http://127.0.0.1:5001";
+}
 const DEBUG = process.env.OPENWEB_DEBUG === "1" || process.env.OPENWEB_DEBUG === "true";
 
 let currentLogLevel = "info";

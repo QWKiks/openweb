@@ -34,6 +34,7 @@ async function getLatestVersion() {
   try {
     const res = await fetch("https://api.github.com/repos/QWKiks/openweb/releases/latest", {
       signal: AbortSignal.timeout(5000),
+      headers: { "User-Agent": "openweb-cli" },
     });
     if (!res.ok) return null;
     const data = await res.json();
@@ -73,7 +74,7 @@ switch (command) {
     } else {
       console.log("  Cloning from GitHub...");
       try {
-        execSync(`git clone ${REPO} "${INSTALL_DIR}"`, { stdio: "inherit" });
+        execSync(`git clone "${REPO}" "${INSTALL_DIR}"`, { stdio: "inherit" });
       } catch {
         console.log("  ✗ Git clone failed. Install git or clone manually:");
         console.log(`    git clone ${REPO} "${INSTALL_DIR}"`);

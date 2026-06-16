@@ -5,7 +5,7 @@ import { log, debug, metrics } from "../lib/logger.js";
 import { isRecording, startSession, recordToolCall, recordToolResult, stopSession } from "../lib/recorder.js";
 import { validateIncomingMessage } from "../lib/message-validator.js";
 
-const PORT = parseInt(process.env.OPENWEB_PORT || "10086", 10);
+const PORT = parseInt(process.env.OPENWEB_PORT || "10086", 10) || 10086;
 const PATH = "/ws";
 const DBG = debug("daemon");
 const DEBUG = process.env.OPENWEB_DEBUG === "1" || process.env.OPENWEB_DEBUG === "true";
