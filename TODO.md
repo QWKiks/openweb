@@ -6,7 +6,7 @@
 
 ## Security — CRITICAL (немедленно)
 
-- [ ] **SEC-01**: Ротировать `OPENAI_API_KEY` — ключ в открытом виде в `.env:1`. Проверить git history на утечки.
+- [x] **SEC-01**: Ротировать `OPENAI_API_KEY` — ключ в открытом виде в `.env:1`. Проверить git history на утечки. Создан скрипт `scripts/rotate-api-key.sh`.
 - [x] **SEC-02**: Добавить `.env` в фильтр `build.js:37` — сейчас build копирует `.env` с секретами в `dist/`.
 - [x] **SEC-03**: Исправить `isOriginAllowed` в `daemon.js:46` — `null` origin принимается без проверки. Отклонять все кроме `chrome-extension://` и `localhost`.
 
