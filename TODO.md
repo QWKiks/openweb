@@ -292,10 +292,10 @@
 
 ## Security Improvements — Report Format
 
-- [ ] **SECRPT-01**: Neural report format — оптимизированный формат для AI.
-- [ ] **SECRPT-02**: Fix guide generation — пошаговые инструкции по исправлению.
-- [ ] **SECRPT-03**: Attack path visualization — визуализация цепочек атак.
-- [ ] **SECRPT-04**: Severity mapping — контекст-осознанное определение серьезности.
+- [x] **SECRPT-01**: Neural report format — оптимизированный формат для AI.
+- [x] **SECRPT-02**: Fix guide generation — пошаговые инструкции по исправлению.
+- [x] **SECRPT-03**: Attack path visualization — визуализация цепочек атак.
+- [x] **SECRPT-04**: Severity mapping — контекст-осознанное определение серьезности.
 - [ ] **SECRPT-05**: Historical comparison — сравнение с предыдущими сканами.
 
 ## Security Improvements — Integration

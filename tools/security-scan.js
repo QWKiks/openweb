@@ -2216,12 +2216,15 @@ export class SecurityScanTool {
     // Collect all issues from report
     if (report.recommendations) {
       for (const rec of report.recommendations) {
+        const context = report.contextAnalysis?.pageContext || {};
         issues.push({
-          severity: rec.severity,
+          severity: this.mapSeverityWithContext(rec.severity, context),
           name: rec.issue,
           impact: rec.recommendation,
           fix: rec.example || rec.recommendation,
-          category: 'header'
+          category: 'header',
+          confidence: rec.confidence || 0.9,
+          isFalsePositive: rec.isFalsePositive || false
         });
       }
     }
@@ -2232,46 +2235,317 @@ export class SecurityScanTool {
       if (value?.hasIssues || value?.hasBypass || value?.hasSinks || value?.hasPatterns) {
         const issues_list = value.issues || value.techniques || value.dangerousSinks || value.patterns || [];
         for (const issue of issues_list) {
+          const severity = this.getSeverityForCheck(key);
+          const context = report.contextAnalysis?.pageContext || {};
           issues.push({
-            severity: this.getSeverityForCheck(key),
+            severity: this.mapSeverityWithContext(severity, context),
             name: `${key}: ${typeof issue === 'string' ? issue : issue.name || 'Issue detected'}`,
             impact: this.getImpactForCheck(key),
             fix: this.getFixForCheck(key),
-            category: key
+            category: key,
+            confidence: 0.85,
+            isFalsePositive: false
           });
         }
       }
     }
 
+    // Add framework-specific issues
+    if (report.frameworkChecks) {
+      for (const fwCheck of report.frameworkChecks) {
+        for (const check of fwCheck.checks) {
+          if (check.lastResult) {
+            issues.push({
+              severity: check.risk,
+              name: `[${fwCheck.framework}] ${check.name}`,
+              impact: `Framework-specific security issue`,
+              fix: `Review ${fwCheck.framework} configuration`,
+              category: 'framework',
+              confidence: 0.8,
+              isFalsePositive: false
+            });
+          }
+        }
+      }
+    }
+
+    // Filter out false positives
+    const filteredIssues = issues.filter(i => !i.isFalsePositive);
+
     // Sort by severity
     const severityOrder = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
-    issues.sort((a, b) => (severityOrder[a.severity] || 4) - (severityOrder[b.severity] || 4));
+    filteredIssues.sort((a, b) => (severityOrder[a.severity] || 4) - (severityOrder[b.severity] || 4));
+
+    // Generate fix guide with step-by-step instructions
+    const fixGuide = this.generateFixGuide(filteredIssues, report);
+
+    // Generate attack path visualization
+    const attackPaths = this.generateAttackPathVisualization(report);
+
+    // Generate severity mapping with context
+    const severityMapping = this.generateSeverityMapping(filteredIssues, report);
 
     return {
       summary: {
-        total: issues.length,
-        critical: issues.filter(i => i.severity === 'CRITICAL').length,
-        high: issues.filter(i => i.severity === 'HIGH').length,
-        medium: issues.filter(i => i.severity === 'MEDIUM').length,
-        low: issues.filter(i => i.severity === 'LOW').length,
+        total: filteredIssues.length,
+        critical: filteredIssues.filter(i => i.severity === 'CRITICAL').length,
+        high: filteredIssues.filter(i => i.severity === 'HIGH').length,
+        medium: filteredIssues.filter(i => i.severity === 'MEDIUM').length,
+        low: filteredIssues.filter(i => i.severity === 'LOW').length,
+        falsePositives: issues.length - filteredIssues.length,
         riskScore: report.risk?.score || 0,
-        riskLevel: report.risk?.level || 'UNKNOWN'
+        riskLevel: report.risk?.level || 'UNKNOWN',
+        framework: report.framework?.[0]?.name || 'unknown',
+        scanTime: new Date().toISOString()
       },
-      issues: issues,
+      issues: filteredIssues,
       framework: report.framework || [],
-      fixGuide: issues.map(i => ({
-        problem: i.name,
-        severity: i.severity,
-        why: i.impact,
-        how: i.fix
-      })),
-      attackPaths: (report.chainAnalysis?.chains || []).map(chain => ({
+      fixGuide,
+      attackPaths,
+      severityMapping,
+      contextAnalysis: report.contextAnalysis || {},
+      // Optimized format for AI consumption
+      aiSummary: this.generateAISummary(filteredIssues, report),
+      // Step-by-step remediation
+      remediationSteps: this.generateRemediationSteps(filteredIssues, report),
+      // Priority action items
+      priorityActions: this.generatePriorityActions(filteredIssues, report)
+    };
+  }
+
+  mapSeverityWithContext(severity, context) {
+    // Context-aware severity mapping
+    const severityMap = {
+      CRITICAL: { dev: 'HIGH', prod: 'CRITICAL' },
+      HIGH: { dev: 'MEDIUM', prod: 'HIGH' },
+      MEDIUM: { dev: 'LOW', prod: 'MEDIUM' },
+      LOW: { dev: 'LOW', prod: 'LOW' }
+    };
+
+    const isDev = context.isDevelopment || false;
+    const level = isDev ? 'dev' : 'prod';
+    return severityMap[severity]?.[level] || severity;
+  }
+
+  generateFixGuide(issues, report) {
+    const guide = [];
+    const groupedByCategory = {};
+
+    // Group issues by category
+    for (const issue of issues) {
+      if (!groupedByCategory[issue.category]) {
+        groupedByCategory[issue.category] = [];
+      }
+      groupedByCategory[issue.category].push(issue);
+    }
+
+    // Generate step-by-step guide for each category
+    for (const [category, categoryIssues] of Object.entries(groupedByCategory)) {
+      const steps = [];
+      for (let i = 0; i < categoryIssues.length; i++) {
+        const issue = categoryIssues[i];
+        steps.push({
+          step: i + 1,
+          action: issue.fix,
+          severity: issue.severity,
+          priority: issue.severity === 'CRITICAL' ? 1 : issue.severity === 'HIGH' ? 2 : 3
+        });
+      }
+
+      guide.push({
+        category,
+        issueCount: categoryIssues.length,
+        steps,
+        estimatedTime: this.estimateFixTime(categoryIssues)
+      });
+    }
+
+    // Sort by priority
+    guide.sort((a, b) => a.steps[0]?.priority - b.steps[0]?.priority);
+
+    return guide;
+  }
+
+  estimateFixTime(issues) {
+    const timeMap = {
+      CRITICAL: 30,
+      HIGH: 20,
+      MEDIUM: 10,
+      LOW: 5
+    };
+
+    let totalMinutes = 0;
+    for (const issue of issues) {
+      totalMinutes += timeMap[issue.severity] || 10;
+    }
+
+    if (totalMinutes < 60) return `${totalMinutes} minutes`;
+    return `${Math.round(totalMinutes / 60)} hours`;
+  }
+
+  generateAttackPathVisualization(report) {
+    const paths = [];
+    const chains = report.chainAnalysis?.chains || [];
+
+    for (const chain of chains) {
+      const path = {
         name: chain.name,
         severity: chain.severity,
-        steps: chain.steps?.map(s => `${s.vulnerability}: ${s.impact}`) || [],
-        prevention: chain.recommendation
-      }))
+        visualization: this.visualizeAttackPath(chain),
+        steps: chain.steps?.map((s, i) => ({
+          step: i + 1,
+          vulnerability: s.vulnerability,
+          impact: s.impact,
+          confidence: s.confidence
+        })) || [],
+        prevention: chain.recommendation,
+        combinedRisk: chain.combinedRisk
+      };
+      paths.push(path);
+    }
+
+    return paths;
+  }
+
+  visualizeAttackPath(chain) {
+    // Generate ASCII visualization of attack path
+    const steps = chain.steps || [];
+    if (steps.length === 0) return 'No attack path detected';
+
+    let visualization = 'Attack Path:\n';
+    visualization += '─'.repeat(40) + '\n';
+
+    for (let i = 0; i < steps.length; i++) {
+      const step = steps[i];
+      const prefix = i === 0 ? '🎯' : i === steps.length - 1 ? '💥' : '→';
+      visualization += `${prefix} Step ${i + 1}: ${step.vulnerability}\n`;
+      visualization += `   Impact: ${step.impact}\n`;
+      visualization += `   Confidence: ${(step.confidence * 100).toFixed(0)}%\n`;
+      if (i < steps.length - 1) {
+        visualization += '   ↓\n';
+      }
+    }
+
+    visualization += '─'.repeat(40) + '\n';
+    visualization += `Prevention: ${chain.recommendation}\n`;
+
+    return visualization;
+  }
+
+  generateSeverityMapping(issues, report) {
+    const mapping = {
+      critical: issues.filter(i => i.severity === 'CRITICAL'),
+      high: issues.filter(i => i.severity === 'HIGH'),
+      medium: issues.filter(i => i.severity === 'MEDIUM'),
+      low: issues.filter(i => i.severity === 'LOW'),
+      contextFactors: {
+        isHTTPS: report.isHTTPS,
+        hasCSP: !!report.headers?.csp,
+        framework: report.framework?.[0]?.name || 'unknown',
+        isDevelopment: report.contextAnalysis?.pageContext?.isDevelopment || false
+      }
     };
+
+    return mapping;
+  }
+
+  generateAISummary(issues, report) {
+    const criticalCount = issues.filter(i => i.severity === 'CRITICAL').length;
+    const highCount = issues.filter(i => i.severity === 'HIGH').length;
+    const totalIssues = issues.length;
+
+    let summary = `Security Scan Summary for ${report.url || 'unknown'}:\n`;
+    summary += `Risk Level: ${report.risk?.level || 'UNKNOWN'} (Score: ${report.risk?.score || 0})\n`;
+    summary += `Total Issues: ${totalIssues}\n`;
+    summary += `Critical: ${criticalCount}, High: ${highCount}\n`;
+
+    if (criticalCount > 0) {
+      summary += '\nCRITICAL ISSUES REQUIRING IMMEDIATE ATTENTION:\n';
+      issues.filter(i => i.severity === 'CRITICAL').forEach(i => {
+        summary += `- ${i.name}: ${i.impact}\n`;
+      });
+    }
+
+    if (report.framework?.length > 0) {
+      summary += `\nDetected Frameworks: ${report.framework.map(f => f.name).join(', ')}\n`;
+    }
+
+    return summary;
+  }
+
+  generateRemediationSteps(issues, report) {
+    const steps = [];
+    const groupedByPriority = {
+      immediate: issues.filter(i => i.severity === 'CRITICAL'),
+      soon: issues.filter(i => i.severity === 'HIGH'),
+      planned: issues.filter(i => i.severity === 'MEDIUM'),
+      optional: issues.filter(i => i.severity === 'LOW')
+    };
+
+    if (groupedByPriority.immediate.length > 0) {
+      steps.push({
+        phase: 'Immediate (within 24 hours)',
+        issues: groupedByPriority.immediate.map(i => ({
+          name: i.name,
+          action: i.fix,
+          impact: i.impact
+        }))
+      });
+    }
+
+    if (groupedByPriority.soon.length > 0) {
+      steps.push({
+        phase: 'Soon (within 1 week)',
+        issues: groupedByPriority.soon.map(i => ({
+          name: i.name,
+          action: i.fix,
+          impact: i.impact
+        }))
+      });
+    }
+
+    if (groupedByPriority.planned.length > 0) {
+      steps.push({
+        phase: 'Planned (within 1 month)',
+        issues: groupedByPriority.planned.map(i => ({
+          name: i.name,
+          action: i.fix,
+          impact: i.impact
+        }))
+      });
+    }
+
+    if (groupedByPriority.optional.length > 0) {
+      steps.push({
+        phase: 'Optional (best practice)',
+        issues: groupedByPriority.optional.map(i => ({
+          name: i.name,
+          action: i.fix,
+          impact: i.impact
+        }))
+      });
+    }
+
+    return steps;
+  }
+
+  generatePriorityActions(issues, report) {
+    const actions = [];
+
+    // Top 5 most critical issues
+    const topIssues = issues.slice(0, 5);
+    for (const issue of topIssues) {
+      actions.push({
+        priority: actions.length + 1,
+        issue: issue.name,
+        severity: issue.severity,
+        action: issue.fix,
+        impact: issue.impact,
+        estimatedEffort: this.estimateFixTime([issue])
+      });
+    }
+
+    return actions;
   }
 
   getSeverityForCheck(checkName) {
