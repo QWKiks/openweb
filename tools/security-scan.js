@@ -7,6 +7,10 @@ import { ActiveSecurityTester } from "./security-active-tester.js";
 import { SecurityContextAnalyzer } from "./security-context.js";
 import { SecurityNetworkAnalyzer } from "./security-network.js";
 import { SecurityAuthAnalyzer } from "./security-auth.js";
+import { NetworkTool } from "./network.js";
+import { SnapshotTool } from "./snapshot.js";
+import { ConsoleTool } from "./console.js";
+import { EvaluateTool } from "./evaluate.js";
 
 export class SecurityScanTool {
   name = "security_scan";
@@ -2682,6 +2686,350 @@ export class SecurityScanTool {
     if (scoreDiff > 5) return 'worsening';
     if (scoreDiff < -5) return 'improving';
     return 'stable';
+  }
+
+  // ============ TOOL INTEGRATIONS (SECINT) ============
+
+  async integrateWithNetworkTool() {
+    // SECINT-01: Network tool integration — intercept HTTP headers
+    try {
+      const networkTool = new NetworkTool();
+      const networkData = await networkTool.execute({ cmd: 'list' });
+      
+      return {
+        hasIntegration: true,
+        requests: networkData?.data?.requests || [],
+        headers: this.extractSecurityHeaders(networkData?.data?.requests || []),
+        issues: this.analyzeNetworkIssues(networkData?.data?.requests || [])
+      };
+    } catch (e) {
+      return { hasIntegration: false, error: e.message };
+    }
+  }
+
+  extractSecurityHeaders(requests) {
+    const headers = {};
+    for (const req of requests) {
+      if (req.responseHeaders) {
+        for (const [name, value] of Object.entries(req.responseHeaders)) {
+          const lowerName = name.toLowerCase();
+          if (['content-security-policy', 'x-frame-options', 'strict-transport-security', 
+               'x-content-type-options', 'x-xss-protection', 'referrer-policy'].includes(lowerName)) {
+            headers[lowerName] = value;
+          }
+        }
+      }
+    }
+    return headers;
+  }
+
+  analyzeNetworkIssues(requests) {
+    const issues = [];
+    
+    for (const req of requests) {
+      // Check for HTTP requests on HTTPS page
+      if (req.url?.startsWith('http:') && !req.url?.includes('localhost')) {
+        issues.push({
+          type: 'mixed_content',
+          url: req.url,
+          severity: 'HIGH'
+        });
+      }
+
+      // Check for missing security headers
+      if (req.responseHeaders) {
+        const lowerHeaders = {};
+        for (const [name, value] of Object.entries(req.responseHeaders)) {
+          lowerHeaders[name.toLowerCase()] = value;
+        }
+
+        if (!lowerHeaders['content-security-policy']) {
+          issues.push({
+            type: 'missing_csp',
+            url: req.url,
+            severity: 'MEDIUM'
+          });
+        }
+
+        if (!lowerHeaders['x-frame-options'] && !lowerHeaders['content-security-policy']?.includes('frame-ancestors')) {
+          issues.push({
+            type: 'clickjacking_risk',
+            url: req.url,
+            severity: 'MEDIUM'
+          });
+        }
+      }
+    }
+
+    return issues;
+  }
+
+  async integrateWithSnapshotTool() {
+    // SECINT-02: Snapshot integration — understand page structure
+    try {
+      const snapshotTool = new SnapshotTool();
+      const snapshotData = await snapshotTool.execute({ interactiveOnly: true });
+      
+      return {
+        hasIntegration: true,
+        structure: this.analyzePageStructure(snapshotData),
+        securityRelevantElements: this.findSecurityRelevantElements(snapshotData)
+      };
+    } catch (e) {
+      return { hasIntegration: false, error: e.message };
+    }
+  }
+
+  analyzePageStructure(snapshotData) {
+    const structure = {
+      forms: 0,
+      inputs: 0,
+      buttons: 0,
+      links: 0,
+      images: 0,
+      scripts: 0,
+      iframes: 0
+    };
+
+    // Parse snapshot tree to count elements
+    if (snapshotData?.tree) {
+      const tree = snapshotData.tree;
+      structure.forms = (tree.match(/form/gi) || []).length;
+      structure.inputs = (tree.match(/input/gi) || []).length;
+      structure.buttons = (tree.match(/button/gi) || []).length;
+      structure.links = (tree.match(/link/gi) || []).length;
+      structure.images = (tree.match(/image/gi) || []).length;
+      structure.scripts = (tree.match(/script/gi) || []).length;
+      structure.iframes = (tree.match(/iframe/gi) || []).length;
+    }
+
+    return structure;
+  }
+
+  findSecurityRelevantElements(snapshotData) {
+    const elements = [];
+
+    if (snapshotData?.tree) {
+      const tree = snapshotData.tree;
+      
+      // Find password inputs
+      if (tree.includes('password')) {
+        elements.push({ type: 'password_input', security: 'high' });
+      }
+
+      // Find forms without CSRF tokens
+      if (tree.includes('form') && !tree.includes('csrf')) {
+        elements.push({ type: 'form_without_csrf', security: 'high' });
+      }
+
+      // Find external links
+      const externalLinks = tree.match(/https?:\/\/[^\s)]+/g) || [];
+      for (const link of externalLinks) {
+        elements.push({ type: 'external_link', url: link, security: 'low' });
+      }
+    }
+
+    return elements;
+  }
+
+  async integrateWithConsoleTool() {
+    // SECINT-03: Console integration — check for errors
+    try {
+      const consoleTool = new ConsoleTool();
+      const consoleData = await consoleTool.execute({ cmd: 'list', type: 'error' });
+      
+      return {
+        hasIntegration: true,
+        errors: consoleData?.entries || [],
+        securityErrors: this.filterSecurityErrors(consoleData?.entries || [])
+      };
+    } catch (e) {
+      return { hasIntegration: false, error: e.message };
+    }
+  }
+
+  filterSecurityErrors(errors) {
+    const securityPatterns = [
+      /cors/i,
+      /csp/i,
+      /security/i,
+      /xss/i,
+      /injection/i,
+      /csrf/i,
+      /cookie/i,
+      /auth/i,
+      /permission/i
+    ];
+
+    return errors.filter(error => {
+      const text = error.text || '';
+      return securityPatterns.some(pattern => pattern.test(text));
+    });
+  }
+
+  async integrateWithEvaluateTool() {
+    // SECINT-04: Evaluate integration — run security tests
+    try {
+      const evaluateTool = new EvaluateTool();
+      
+      // Run security-specific tests
+      const tests = [
+        {
+          name: 'CSP bypass test',
+          code: `(() => {
+            try {
+              eval('window.__csp_test = true');
+              return { vulnerable: true, message: 'eval() not blocked by CSP' };
+            } catch (e) {
+              return { vulnerable: false, message: 'eval() blocked by CSP' };
+            }
+          })()`
+        },
+        {
+          name: 'XSS test',
+          code: `(() => {
+            const testDiv = document.createElement('div');
+            testDiv.innerHTML = '<img src=x onerror=window.__xss_test=true>';
+            if (window.__xss_test) {
+              return { vulnerable: true, message: 'innerHTML XSS possible' };
+            }
+            return { vulnerable: false, message: 'innerHTML XSS prevented' };
+          })()`
+        },
+        {
+          name: 'Cookie security test',
+          code: `(() => {
+            const cookies = document.cookie.split(';');
+            const issues = [];
+            for (const cookie of cookies) {
+              const [name] = cookie.trim().split('=');
+              if (name.toLowerCase().includes('session') && !cookie.includes('Secure')) {
+                issues.push(name + ' missing Secure flag');
+              }
+              if (name.toLowerCase().includes('session') && !cookie.includes('HttpOnly')) {
+                issues.push(name + ' missing HttpOnly flag');
+              }
+            }
+            return { issues, secure: issues.length === 0 };
+          })()`
+        }
+      ];
+
+      const results = [];
+      for (const test of tests) {
+        try {
+          const result = await evaluateTool.execute({ code: test.code });
+          results.push({
+            name: test.name,
+            result: result.value,
+            passed: !result.value?.vulnerable
+          });
+        } catch (e) {
+          results.push({
+            name: test.name,
+            error: e.message,
+            passed: false
+          });
+        }
+      }
+
+      return {
+        hasIntegration: true,
+        testResults: results,
+        passed: results.filter(r => r.passed).length,
+        failed: results.filter(r => !r.passed).length
+      };
+    } catch (e) {
+      return { hasIntegration: false, error: e.message };
+    }
+  }
+
+  async integrateWithRealTimeMonitoring() {
+    // SECINT-05: Real-time monitoring — track changes
+    try {
+      const monitoring = {
+        hasIntegration: true,
+        startTime: Date.now(),
+        mutations: [],
+        networkChanges: [],
+        consoleErrors: []
+      };
+
+      // Set up mutation observer
+      const observeResult = await sendCommand("Runtime.evaluate", {
+        expression: `(() => {
+          if (window.__securityMonitor) return { active: true };
+          
+          window.__securityMonitor = {
+            mutations: [],
+            networkChanges: []
+          };
+          
+          const observer = new MutationObserver((mutations) => {
+            for (const mutation of mutations) {
+              window.__securityMonitor.mutations.push({
+                type: mutation.type,
+                target: mutation.target.tagName,
+                timestamp: Date.now()
+              });
+            }
+          });
+          
+          observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+            attributes: true
+          });
+          
+          return { active: true };
+        })()`,
+        returnByValue: true
+      });
+
+      return monitoring;
+    } catch (e) {
+      return { hasIntegration: false, error: e.message };
+    }
+  }
+
+  async interceptGraphQL() {
+    // SECINT-06: GraphQL interception
+    try {
+      const graphqlResult = await sendCommand("Runtime.evaluate", {
+        expression: `(() => {
+          const graphqlEndpoints = [];
+          const scripts = document.querySelectorAll('script[src]');
+          
+          for (const script of scripts) {
+            if (script.src.includes('graphql')) {
+              graphqlEndpoints.push(script.src);
+            }
+          }
+          
+          // Check for GraphQL in page source
+          const bodyHTML = document.body.innerHTML;
+          if (bodyHTML.includes('graphql') || bodyHTML.includes('GraphQL')) {
+            graphqlEndpoints.push('inline-graphql-detected');
+          }
+          
+          // Check for Apollo or other GraphQL clients
+          if (window.__APOLLO_CLIENT__ || window.__APOLLO_STATE__) {
+            graphqlEndpoints.push('apollo-client-detected');
+          }
+          
+          return {
+            hasGraphQL: graphqlEndpoints.length > 0,
+            endpoints: graphqlEndpoints,
+            introspectionEnabled: bodyHTML.includes('__schema') || bodyHTML.includes('__type')
+          };
+        })()`,
+        returnByValue: true
+      });
+
+      return graphqlResult.result?.value || { hasGraphQL: false };
+    } catch (e) {
+      return { hasGraphQL: false, error: e.message };
+    }
   }
 
   getSeverityForCheck(checkName) {

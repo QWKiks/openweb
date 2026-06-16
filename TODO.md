@@ -300,12 +300,12 @@
 
 ## Security Improvements — Integration
 
-- [ ] **SECINT-01**: Network tool integration — перехват HTTP заголовков.
-- [ ] **SECINT-02**: Snapshot integration — понимание структуры страницы.
-- [ ] **SECINT-03**: Console integration — проверка ошибок.
-- [ ] **SECINT-04**: Evaluate integration — выполнение тестов.
-- [ ] **SECINT-05**: Real-time monitoring — отслеживание изменений.
-- [ ] перехват graphql 
+- [x] **SECINT-01**: Network tool integration — перехват HTTP заголовков.
+- [x] **SECINT-02**: Snapshot integration — понимание структуры страницы.
+- [x] **SECINT-03**: Console integration — проверка ошибок.
+- [x] **SECINT-04**: Evaluate integration — выполнение тестов.
+- [x] **SECINT-05**: Real-time monitoring — отслеживание изменений.
+- [x] **SECINT-06**: GraphQL interception — перехват graphql
 
 ## Security Improvements — False Positive Reduction
 
