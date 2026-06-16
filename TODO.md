@@ -212,7 +212,12 @@
 | Server Config | 5 | 5 | ✅ |
 | ML-based Risk | 5 | 5 | ✅ |
 | Real-time Monitoring | 5 | 5 | ✅ |
-| **Total** | **200** | **137** | **69%** |
+| API Security Deep | 7 | 0 | 🔵 |
+| Advanced Injection | 6 | 0 | 🔵 |
+| Advanced XSS | 6 | 0 | 🔵 |
+| Advanced Crypto | 5 | 0 | 🔵 |
+| Infrastructure Deep | 5 | 0 | 🔵 |
+| **Total** | **234** | **137** | **59%** |
 
 ### Previously Completed (from original TODO)
 - C1–C9: ✅ Done
@@ -382,3 +387,49 @@
 - [x] **MON-03**: Anomaly detection — детекция аномалий.
 - [x] **MON-04**: Behavioral analysis — анализ поведения пользователя.
 - [x] **MON-05**: Threat intelligence — интеграция с threat intelligence.
+
+---
+
+## Security Deep Analysis — Level 16: API Security Deep Testing
+
+- [ ] **API-01**: GraphQL introspection — проверка включения интроспекции.
+- [ ] **API-02**: GraphQL batch queries — тестирование batch атак.
+- [ ] **API-03**: REST method fuzzing — тестирование HTTP методов (PUT, PATCH, DELETE).
+- [ ] **API-04**: JWT algorithm confusion — атака на алгоритм JWT.
+- [ ] **API-05**: JWT none algorithm — обход алгоритма JWT.
+- [ ] **API-06**: OAuth redirect_uri — обход валидации redirect URI.
+- [ ] **API-07**: API rate limiting — тестирование ограничений API.
+
+## Security Deep Analysis — Level 17: Advanced Injection
+
+- [ ] **INJ-01**: NoSQL injection — инъекция MongoDB операторов ($gt, $ne, $regex).
+- [ ] **INJ-02**: Template injection (SSTI) — инъекция шаблонов (Jinja2, Twig, ERB).
+- [ ] **INJ-03**: XPath injection — инъекция XPath запросов.
+- [ ] **INJ-04**: LDAP injection — инъекция LDAP запросов.
+- [ ] **INJ-05**: CRLF injection — инъекция заголовков (\\r\\n).
+- [ ] **INJ-06**: Header injection — инъекция в HTTP заголовки.
+
+## Security Deep Analysis — Level 18: Advanced XSS
+
+- [ ] **XSS-01**: DOM clobbering — перезапись DOM свойств.
+- [ ] **XSS-02**: Mutation XSS (mXSS) — XSS через мутации DOM.
+- [ ] **XSS-03**: CSS injection — инъекция через CSS (url(), expression()).
+- [ ] **XSS-04**: SVG XSS — XSS через SVG файлы.
+- [ ] **XSS-05**: Blind XSS — слепой XSS через поле ввода.
+- [ ] **XSS-06**: Stored XSS indicators — индикаторы хранимого XSS.
+
+## Security Deep Analysis — Level 19: Advanced Cryptographic
+
+- [ ] **CRYPTO-01**: Padding oracle indicators — индикаторы padding oracle.
+- [ ] **CRYPTO-02**: Hash length extension — атака удлинением хеша.
+- [ ] **CRYPTO-03**: Weak PRNG detection — обнаружение слабых ГСЧ.
+- [ ] **CRYPTO-04**: Timing attack vectors — векторы атак по времени.
+- [ ] **CRYPTO-05**: Key management issues — проблемы управления ключами.
+
+## Security Deep Analysis — Level 20: Infrastructure Deep
+
+- [ ] **INFRA-01**: DNS rebinding — атака DNS rebinding.
+- [ ] **INFRA-02**: HTTP request smuggling — контрабанда HTTP запросов.
+- [ ] **INFRA-03**: Web cache poisoning deep — глубокое отравление кэша.
+- [ ] **INFRA-04**: Server-Side Request Forgery — SSRF через сервер.
+- [ ] **INFRA-05**: Subdomain takeover — захват поддоменов.
