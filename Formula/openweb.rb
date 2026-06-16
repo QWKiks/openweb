@@ -24,7 +24,7 @@ class Openweb < Formula
   end
 
   service do
-    run ["#{Formula["node"].opt_bin}/node", "#{opt_libexec}/daemon.js"]
+    run ["#{Formula["node"].opt_bin}/node", "#{opt_libexec}/src/daemon.js"]
     keep_alive true
     log_path var/"log/openweb.log"
     error_log_path var/"log/openweb.log"

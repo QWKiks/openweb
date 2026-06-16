@@ -138,9 +138,9 @@ switch (command) {
   }
 
   case "mcp": {
-    const mcpPath = existsSync(join(INSTALL_DIR, "mcp-server.js"))
-      ? join(INSTALL_DIR, "mcp-server.js")
-      : join(import.meta.dirname, "mcp-server.js");
+    const mcpPath = existsSync(join(INSTALL_DIR, "mcp", "server.js"))
+      ? join(INSTALL_DIR, "mcp", "server.js")
+      : join(import.meta.dirname, "mcp", "server.js");
     try {
       execSync(`node "${mcpPath}"`, { stdio: "inherit" });
     } catch (e) {
