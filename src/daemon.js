@@ -1,11 +1,11 @@
 import { WebSocketServer } from "ws";
 import { timingSafeEqual, randomBytes } from "crypto";
 import { createServer } from "http";
-import { log, debug, metrics } from "./lib/logger.js";
-import { isRecording, startSession, recordToolCall, recordToolResult, stopSession } from "./lib/recorder.js";
-import { validateIncomingMessage } from "./lib/message-validator.js";
+import { log, debug, metrics } from "../lib/logger.js";
+import { isRecording, startSession, recordToolCall, recordToolResult, stopSession } from "../lib/recorder.js";
+import { validateIncomingMessage } from "../lib/message-validator.js";
 
-const PORT = 10086;
+const PORT = parseInt(process.env.OPENWEB_PORT || "10086", 10);
 const PATH = "/ws";
 const DBG = debug("daemon");
 const DEBUG = process.env.OPENWEB_DEBUG === "1" || process.env.OPENWEB_DEBUG === "true";
@@ -756,6 +756,9 @@ function gracefulShutdown(signal) {
 
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+if (process.platform === "win32") {
+  process.on("SIGBREAK", () => gracefulShutdown("SIGBREAK"));
+}
 
 console.log(`
 ╔══════════════════════════════════════════╗
