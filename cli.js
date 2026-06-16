@@ -6,7 +6,7 @@
    
 
 import { execSync, spawn } from "child_process";
-import { existsSync, mkdirSync } from "fs";
+import { existsSync, mkdirSync, readFileSync } from "fs";
 import { join } from "path";
 import { homedir } from "os";
 import http from "http";
@@ -17,7 +17,52 @@ const INSTALL_DIR = join(homedir(), ".openweb");
 const args = process.argv.slice(2);
 const command = args[0] || "help";
 
+let _pkg = null;
+function pkg() {
+  if (!_pkg) {
+    try {
+      const p = join(import.meta.dirname, "package.json");
+      _pkg = JSON.parse(readFileSync(p, "utf8"));
+    } catch {
+      _pkg = { version: "unknown" };
+    }
+  }
+  return _pkg;
+}
+
+async function getLatestVersion() {
+  try {
+    const res = await fetch("https://api.github.com/repos/QWKiks/openweb/releases/latest", {
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.tag_name?.replace(/^v/, "") || null;
+  } catch {
+    return null;
+  }
+}
+
 switch (command) {
+  case "version":
+  case "--version":
+  case "-v": {
+    const p = pkg();
+    console.log(`\n  OpenWeb v${p.version}\n`);
+
+    const latest = await getLatestVersion();
+    if (latest && latest !== p.version) {
+      console.log(`  \x1b[33mNew version available: v${latest}\x1b[0m`);
+      console.log(`  Update: npm update -g openweb`);
+      console.log(`  Or:     cd ~/.openweb && git pull && npm install\n`);
+    } else if (latest === p.version) {
+      console.log(`  \x1b[32mUp to date.\x1b[0m\n`);
+    } else {
+      console.log(`  (could not check for updates)\n`);
+    }
+    process.exit(0);
+  }
+
   case "setup": {
     console.log("\n  OpenWeb — Setup\n");
 
@@ -58,7 +103,7 @@ switch (command) {
     
 
     console.log("  Starting daemon...\n");
-    const daemonPath = join(INSTALL_DIR, "daemon.js");
+    const daemonPath = join(INSTALL_DIR, "src", "daemon.js");
     try {
       execSync(`node "${daemonPath}"`, { stdio: "inherit" });
     } catch (e) {
@@ -109,6 +154,18 @@ switch (command) {
     console.log("\n  OpenWeb — Doctor\n");
 
     const checks = [];
+    const p = pkg();
+
+    const versionPromise = (async () => {
+      const latest = await getLatestVersion();
+      if (latest && latest !== p.version) {
+        checks.push({ name: "Version", ok: false, detail: `v${p.version} (v${latest} available)` });
+      } else if (latest === p.version) {
+        checks.push({ name: "Version", ok: true, detail: `v${p.version}` });
+      } else {
+        checks.push({ name: "Version", ok: true, detail: `v${p.version} (check skipped)` });
+      }
+    })();
 
     
 
@@ -163,6 +220,7 @@ switch (command) {
       resolve();
     });
 
+    await versionPromise;
     await healthPromise;
     await wsPromise;
     await mcpPromise;
@@ -195,11 +253,12 @@ switch (command) {
   OpenWeb — CLI
 
   Usage:
-    npx openweb setup              Full setup (clone + install + MCP register + daemon)
-    npx openweb daemon             Start the WebSocket daemon
-    npx openweb mcp                Start the MCP server
-    npx openweb doctor             Diagnose the full chain (daemon, WS, MCP config)
-    npx openweb help               Show this message
+    npx openweb version              Show version and check for updates
+    npx openweb setup                Full setup (clone + install + MCP register + daemon)
+    npx openweb daemon               Start the WebSocket daemon
+    npx openweb mcp                  Start the MCP server
+    npx openweb doctor               Diagnose the full chain (daemon, WS, MCP config)
+    npx openweb help                 Show this message
 
   Manual setup:
     git clone ${REPO}
