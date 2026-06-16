@@ -207,12 +207,12 @@
 | Tests | 10 | 5 | 🟡 |
 | DAST | 6 | 6 | ✅ |
 | SCA | 5 | 5 | ✅ |
-| Auth Deep Testing | 6 | 0 | 🔵 |
-| Business Logic | 5 | 0 | 🔵 |
-| Server Config | 5 | 0 | 🔵 |
-| ML-based Risk | 5 | 0 | 🔵 |
-| Real-time Monitoring | 5 | 0 | 🔵 |
-| **Total** | **200** | **107** | **54%** |
+| Auth Deep Testing | 6 | 6 | ✅ |
+| Business Logic | 5 | 5 | ✅ |
+| Server Config | 5 | 5 | ✅ |
+| ML-based Risk | 5 | 5 | ✅ |
+| Real-time Monitoring | 5 | 5 | ✅ |
+| **Total** | **200** | **137** | **69%** |
 
 ### Previously Completed (from original TODO)
 - C1–C9: ✅ Done
@@ -344,41 +344,41 @@
 
 ## Security Deep Analysis — Level 11: Authentication Deep Testing
 
-- [ ] **AUTH-01**: Brute-force protection — тестирование защиты от перебора.
-- [ ] **AUTH-02**: Rate limiting on login — проверка rate limiting на вход.
-- [ ] **AUTH-03**: Session management — анализ управления сессиями.
-- [ ] **AUTH-04**: Password policy — проверка политик паролей.
-- [ ] **AUTH-05**: Token expiration — проверка истечения токенов.
-- [ ] **AUTH-06**: Multi-factor authentication — проверка MFA.
+- [x] **AUTH-01**: Brute-force protection — тестирование защиты от перебора.
+- [x] **AUTH-02**: Rate limiting on login — проверка rate limiting на вход.
+- [x] **AUTH-03**: Session management — анализ управления сессиями.
+- [x] **AUTH-04**: Password policy — проверка политик паролей.
+- [x] **AUTH-05**: Token expiration — проверка истечения токенов.
+- [x] **AUTH-06**: Multi-factor authentication — проверка MFA.
 
 ## Security Deep Analysis — Level 12: Business Logic Testing
 
-- [ ] **BIZ-01**: Race condition testing — тестирование гонок в формах.
-- [ ] **BIZ-02**: Price manipulation — манипуляция ценами через hidden fields.
-- [ ] **BIZ-03**: Workflow bypass — обход шагов в wizards.
-- [ ] **BIZ-04**: Quantity manipulation — манипуляция количеством товаров.
-- [ ] **BIZ-05**: Discount abuse — тестирование злоупотребления скидками.
+- [x] **BIZ-01**: Race condition testing — тестирование гонок в формах.
+- [x] **BIZ-02**: Price manipulation — манипуляция ценами через hidden fields.
+- [x] **BIZ-03**: Workflow bypass — обход шагов в wizards.
+- [x] **BIZ-04**: Quantity manipulation — манипуляция количеством товаров.
+- [x] **BIZ-05**: Discount abuse — тестирование злоупотребления скидками.
 
 ## Security Deep Analysis — Level 13: Server Configuration Analysis
 
-- [ ] **SRV-01**: Security headers audit — проверка security headers через HTTP.
-- [ ] **SRV-02**: TLS configuration — анализ конфигурации TLS.
-- [ ] **SRV-03**: Server version disclosure — проверка утечки версии сервера.
-- [ ] **SRV-04**: Directory listing — проверка листинга директорий.
-- [ ] **SRV-05**: Error page analysis — анализ страниц ошибок.
+- [x] **SRV-01**: Security headers audit — проверка security headers через HTTP.
+- [x] **SRV-02**: TLS configuration — анализ конфигурации TLS.
+- [x] **SRV-03**: Server version disclosure — проверка утечки версии сервера.
+- [x] **SRV-04**: Directory listing — проверка листинга директорий.
+- [x] **SRV-05**: Error page analysis — анализ страниц ошибок.
 
 ## Security Deep Analysis — Level 14: ML-based Risk Scoring
 
-- [ ] **ML-01**: Context-aware severity — контекстно-зависимая оценка серьезности.
-- [ ] **ML-02**: Exploitability prediction — предсказание эксплуатируемости.
-- [ ] **ML-03**: Impact assessment — оценка реального воздействия.
-- [ ] **ML-04**: Priority ranking — приоритизация по реальному impact.
-- [ ] **ML-05**: False positive ML — ML для снижения false positives.
+- [x] **ML-01**: Context-aware severity — контекстно-зависимая оценка серьезности.
+- [x] **ML-02**: Exploitability prediction — предсказание эксплуатируемости.
+- [x] **ML-03**: Impact assessment — оценка реального воздействия.
+- [x] **ML-04**: Priority ranking — приоритизация по реальному impact.
+- [x] **ML-05**: False positive ML — ML для снижения false positives.
 
 ## Security Deep Analysis — Level 15: Real-time Monitoring
 
-- [ ] **MON-01**: DOM mutation tracking — отслеживание изменений DOM.
-- [ ] **MON-02**: Network request interception — перехват network requests.
-- [ ] **MON-03**: Anomaly detection — детекция аномалий.
-- [ ] **MON-04**: Behavioral analysis — анализ поведения пользователя.
-- [ ] **MON-05**: Threat intelligence — интеграция с threat intelligence.
+- [x] **MON-01**: DOM mutation tracking — отслеживание изменений DOM.
+- [x] **MON-02**: Network request interception — перехват network requests.
+- [x] **MON-03**: Anomaly detection — детекция аномалий.
+- [x] **MON-04**: Behavioral analysis — анализ поведения пользователя.
+- [x] **MON-05**: Threat intelligence — интеграция с threat intelligence.
