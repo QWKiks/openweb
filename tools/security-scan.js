@@ -606,7 +606,7 @@ export class SecurityScanTool {
     if (adv.graphqlSecurity?.hasIssues) score += 15;
     if (adv.informationGathering?.hasFindings) score += 10;
     if (adv.sslTlsAnalysis?.hasIssues) score += 20;
-    if (adv.sqlInjection?.hasPatterns) score += 30;
+    if (adv.sqlInjection?.errorDisclosure) score += 30;
     if (adv.commandInjection?.hasPatterns) score += 30;
     if (adv.jwtAnalysis?.hasIssues) score += 25;
     if (adv.oauthAnalysis?.hasIssues) score += 20;
@@ -889,20 +889,16 @@ export class SecurityScanTool {
 
     const bodyHTML = document.body.innerHTML;
 
-    
-
     const timingPatterns = [
-      /Date\.now\(\)/g,
-      /performance\.now\(\)/g,
-      /setTimeout\s*\(/g,
-      /setInterval\s*\(/g
+      { pattern: /highResolutionTiming|performance\.mark|performance\.measure/g, name: 'High-res performance API' },
+      { pattern: /crypto\.timingSafeEqual/g, name: 'Timing-safe comparison (good)' }
     ];
 
-    for (const pattern of timingPatterns) {
+    for (const { pattern, name } of timingPatterns) {
       const matches = bodyHTML.match(pattern);
-      if (matches && matches.length > 5) {
+      if (matches && matches.length > 0) {
         timing.hasTimingLeaks = true;
-        timing.patterns.push(`${matches.length} ${pattern} calls - potential timing leak`);
+        timing.patterns.push(`${matches.length} ${name} usage`);
       }
     }
 
@@ -917,23 +913,21 @@ export class SecurityScanTool {
 
     const bodyHTML = document.body.innerHTML;
 
-    
-
     const pollutionPatterns = [
       /__proto__/g,
       /constructor\.prototype/g,
-      /Object\.assign\s*\(/g,
-      /\.\.\.spread/g,
-      /merge\s*\(/g,
-      /extend\s*\(/g,
-      /JSON\.parse\s*\(/g
+      /lodash\.merge/gi,
+      /lodash\.extend/gi,
+      /jquery\.extend/gi,
+      /deepExtend/gi,
+      /deepMerge/gi
     ];
 
     for (const pattern of pollutionPatterns) {
       const matches = bodyHTML.match(pattern);
       if (matches && matches.length > 0) {
         pollution.hasPollution = true;
-        pollution.patterns.push(`${matches.length} ${pattern} occurrences - potential prototype pollution`);
+        pollution.patterns.push(`${matches.length} potential prototype pollution: ${pattern}`);
       }
     }
 
@@ -975,38 +969,32 @@ export class SecurityScanTool {
   checkIDORPatterns() {
     const idor = {
       hasPatterns: false,
-      patterns: [],
+      issues: [],
       endpoints: []
     };
 
     const url = window.location.href;
-    const bodyHTML = document.body.innerHTML;
 
-    // Check for IDOR-friendly URL patterns
     const idorPatterns = [
-      /\/api\/(users|files|documents|orders|invoices|products|posts|comments|messages)\/\d+/g,
-      /\/(user|file|document|order|invoice|product|post|comment|message)\/\d+/g,
-      /\/api\/\w+\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, // UUID
-      /\/\w+\/id\/\d+/g,
-      /\/\w+\/\d+/g
+      /\/api\/(users|files|documents|orders|invoices|products|posts|comments|messages)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
     ];
 
     for (const pattern of idorPatterns) {
       const matches = url.match(pattern);
       if (matches) {
         idor.hasPatterns = true;
-        idor.patterns.push(`IDOR pattern: ${pattern}`);
+        idor.issues.push(`Potential IDOR endpoint with UUID: ${matches[0]}`);
         idor.endpoints.push(matches[0]);
       }
     }
 
-    // Check for sequential ID patterns in links
     const links = document.querySelectorAll('a[href]');
     for (const link of links) {
       const href = link.getAttribute('href');
-      if (href && href.match(/\/\d+$/)) {
+      if (href && /\/(user|account|order|invoice|profile)\/\d+$/.test(href)) {
         idor.hasPatterns = true;
         idor.endpoints.push(href);
+        idor.issues.push(`Sequential ID in resource URL: ${href}`);
       }
     }
 
@@ -1055,32 +1043,45 @@ export class SecurityScanTool {
     const cookieSecurity = {
       hasIssues: false,
       issues: [],
-      cookies: []
+      cookies: [],
+      note: 'Cookie attributes (Secure, HttpOnly, SameSite) cannot be fully verified from client-side JavaScript. Use CDP Network.getCookies for full analysis.'
     };
 
-    const cookies = document.cookie.split(';').filter(c => c.trim());
+    const rawCookies = document.cookie.split(';').filter(c => c.trim());
     
-    for (const cookie of cookies) {
-      const [name, value] = cookie.trim().split('=');
+    for (const cookie of rawCookies) {
+      const trimmed = cookie.trim();
+      const eqIdx = trimmed.indexOf('=');
+      const name = eqIdx >= 0 ? trimmed.substring(0, eqIdx).trim() : trimmed;
+      const value = eqIdx >= 0 ? trimmed.substring(eqIdx + 1).trim() : '';
+
       const cookieInfo = {
         name: name,
+        valueLength: value.length,
         hasSecure: false,
         hasHttpOnly: false,
         hasSameSite: false,
-        sameSiteValue: null
+        sameSiteValue: null,
+        note: 'Secure/HttpOnly/SameSite flags not visible from JS'
       };
 
-      // Check cookie attributes (this is limited in client-side JS)
-      // We can only check the cookie value, not the actual attributes
-      // This would need to be checked via HTTP response headers
-      
       cookieSecurity.cookies.push(cookieInfo);
       
-      // Check for session-related cookies
       if (name.toLowerCase().includes('session') || name.toLowerCase().includes('sid')) {
         if (value.length < 16) {
           cookieSecurity.hasIssues = true;
-          cookieSecurity.issues.push(`Short session ID: ${name} (${value.length} chars)`);
+          cookieSecurity.issues.push(`Short session ID: ${name} (${value.length} chars, minimum 16 recommended)`);
+        }
+        if (/^[0-9]+$/.test(value) || /^[a-z]+$/.test(value)) {
+          cookieSecurity.hasIssues = true;
+          cookieSecurity.issues.push(`Predictable session ID pattern: ${name}`);
+        }
+      }
+
+      if (name.toLowerCase().includes('token') || name.toLowerCase().includes('auth')) {
+        if (value.length < 32) {
+          cookieSecurity.hasIssues = true;
+          cookieSecurity.issues.push(`Short auth token: ${name} (${value.length} chars)`);
         }
       }
     }
@@ -1342,22 +1343,16 @@ export class SecurityScanTool {
 
     const bodyHTML = document.body.innerHTML;
 
-    
-
     const racePatterns = [
-      /setTimeout\s*\(/g,
-      /setInterval\s*\(/g,
-      /Promise\.all\s*\(/g,
-      /Promise\.race\s*\(/g,
-      /async\s+function/g,
-      /await\s+/g
+      { pattern: /Promise\.all\s*\(\s*\[/g, name: 'Parallel Promise.all with array' },
+      { pattern: /concurrent|race.condition/gi, name: 'Race condition keywords' }
     ];
 
-    for (const pattern of racePatterns) {
+    for (const { pattern, name } of racePatterns) {
       const matches = bodyHTML.match(pattern);
-      if (matches && matches.length > 10) {
+      if (matches && matches.length > 0) {
         race.hasIndicators = true;
-        race.indicators.push(`${matches.length} async operations detected`);
+        race.indicators.push(`${matches.length} ${name}`);
       }
     }
 
@@ -1525,25 +1520,20 @@ export class SecurityScanTool {
       headers: []
     };
 
-    
-
-    
-
-    const bodyHTML = document.body.innerHTML;
+    const bodyText = document.body.textContent || '';
 
     const rateLimitPatterns = [
-      /rate[_-]?limit/gi,
-      /throttle/gi,
-      /quota/gi,
-      /429/gi,
-      /too many requests/gi
+      { pattern: /rate[- ]?limit(?:ed|ing)?/gi, name: 'Rate limit text' },
+      { pattern: /too many requests/gi, name: '429 error text' },
+      { pattern: /throttl(?:ed|ing)/gi, name: 'Throttle text' },
+      { pattern: /please wait.*(?:seconds|minutes)/gi, name: 'Wait message' }
     ];
 
-    for (const pattern of rateLimitPatterns) {
-      const matches = bodyHTML.match(pattern);
+    for (const { pattern, name } of rateLimitPatterns) {
+      const matches = bodyText.match(pattern);
       if (matches) {
         rateLimit.hasIndicators = true;
-        rateLimit.indicators.push(`${matches.length} rate limiting patterns: ${pattern}`);
+        rateLimit.indicators.push(`${matches.length} ${name}`);
       }
     }
 
@@ -1597,24 +1587,19 @@ export class SecurityScanTool {
       vectors: []
     };
 
-    const bodyHTML = document.body.innerHTML;
-
-    
+    const scripts = document.querySelectorAll('script:not([src])');
+    const scriptText = Array.from(scripts).map(s => s.textContent).join(' ');
 
     const cachePoisonPatterns = [
-      /X-Forwarded-For/gi,
-      /X-Real-IP/gi,
-      /Host:/gi,
-      /User-Agent:/gi,
-      /Accept-Language:/gi,
-      /Accept-Encoding:/gi
+      { pattern: /X-Original-URL|X-Rewrite-URL/g, name: 'Path normalization headers in JS' },
+      { pattern: /cache\.override|cache\.poison/gi, name: 'Cache manipulation keywords' }
     ];
 
-    for (const pattern of cachePoisonPatterns) {
-      const matches = bodyHTML.match(pattern);
+    for (const { pattern, name } of cachePoisonPatterns) {
+      const matches = scriptText.match(pattern);
       if (matches && matches.length > 0) {
         cachePoison.hasVectors = true;
-        cachePoison.vectors.push(`${matches.length} cache poisoning vectors: ${pattern}`);
+        cachePoison.vectors.push(`${matches.length} ${name}`);
       }
     }
 
@@ -1662,71 +1647,36 @@ export class SecurityScanTool {
       hasFindings: false,
       findings: [],
       technologies: [],
-      frameworks: [],
       comments: []
     };
 
     const bodyHTML = document.body.innerHTML;
-    const url = window.location.href;
-
-    
-
-    const techPatterns = [
-      { pattern: /react/gi, name: 'React' },
-      { pattern: /vue/gi, name: 'Vue.js' },
-      { pattern: /angular/gi, name: 'Angular' },
-      { pattern: /jquery/gi, name: 'jQuery' },
-      { pattern: /bootstrap/gi, name: 'Bootstrap' },
-      { pattern: /tailwind/gi, name: 'Tailwind CSS' },
-      { pattern: /express/gi, name: 'Express.js' },
-      { pattern: /django/gi, name: 'Django' },
-      { pattern: /rails/gi, name: 'Ruby on Rails' },
-      { pattern: /laravel/gi, name: 'Laravel' },
-      { pattern: /spring/gi, name: 'Spring' },
-      { pattern: /asp\.net/gi, name: 'ASP.NET' },
-      { pattern: /php/gi, name: 'PHP' },
-      { pattern: /wordpress/gi, name: 'WordPress' },
-      { pattern: /drupal/gi, name: 'Drupal' }
-    ];
-
-    for (const tech of techPatterns) {
-      if (bodyHTML.match(tech.pattern)) {
-        recon.technologies.push(tech.name);
-        recon.hasFindings = true;
-      }
-    }
-
-    
-
-    const frameworkPatterns = [
-      /next\.js/gi,
-      /nuxt/gi,
-      /gatsby/gi,
-      /nuxt/gi
-    ];
-
-    for (const pattern of frameworkPatterns) {
-      const matches = bodyHTML.match(pattern);
-      if (matches) {
-        recon.frameworks.push(matches[0]);
-        recon.hasFindings = true;
-      }
-    }
-
-    
 
     const commentPatterns = [
       /<!--.*TODO.*-->/gi,
       /<!--.*FIXME.*-->/gi,
       /<!--.*DEBUG.*-->/gi,
-      /<!--.*test.*-->/gi,
-      /<!--.*admin.*-->/gi
+      /<!--.*HACK.*-->/gi,
+      /<!--.*XXX.*-->/gi
     ];
 
     for (const pattern of commentPatterns) {
       const matches = bodyHTML.match(pattern);
       if (matches) {
-        recon.comments.push(matches[0].substring(0, 50));
+        recon.comments.push(matches[0].substring(0, 80));
+        recon.hasFindings = true;
+      }
+    }
+
+    const versionPatterns = [
+      { pattern: /generator['"]\s*content=['"](.*?)['"]/gi, name: 'Meta generator' },
+      { pattern: /wp-content|wp-includes/gi, name: 'WordPress paths exposed' }
+    ];
+
+    for (const { pattern, name } of versionPatterns) {
+      const matches = bodyHTML.match(pattern);
+      if (matches) {
+        recon.technologies.push(`${name}: ${matches[0].substring(0, 60)}`);
         recon.hasFindings = true;
       }
     }
@@ -1779,39 +1729,41 @@ export class SecurityScanTool {
   checkSQLInjection() {
     const sqli = {
       hasPatterns: false,
-      patterns: [],
-      forms: [],
-      parameters: []
+      issues: [],
+      parameters: [],
+      errorDisclosure: false
     };
 
-    const bodyHTML = document.body.innerHTML;
-    const url = window.location.href;
+    const bodyText = document.body.textContent || '';
 
-    
-
-    const sqliPatterns = [
-      /SELECT\s+\*/gi,
-      /UNION\s+SELECT/gi,
-      /OR\s+1\s*=\s*1/gi,
-      /AND\s+1\s*=\s*1/gi,
-      /DROP\s+TABLE/gi,
-      /INSERT\s+INTO/gi,
-      /UPDATE\s+\w+\s+SET/gi,
-      /DELETE\s+FROM/gi,
-      /--/gi,
-      /'/gi,
-      /"/gi
+    const errorPatterns = [
+      /SQL syntax.*MySQL/i,
+      /Warning.*mysql_/i,
+      /MySqlException/i,
+      /SQLite3::/i,
+      /ORA-[0-9]{5}/i,
+      /PostgreSQL.*ERROR/i,
+      /valid MySQL result/i,
+      /pg_query\(\)/i,
+      /Microsoft.*ODBC.*SQL/i,
+      /JET Database Engine/i,
+      /ODBC SQL Server/i,
+      /\[SQL Server\]/i,
+      /Syntax error.*query/i,
+      /Unclosed quotation mark/i,
+      /unterminated.*string/i,
+      /You have an error in your SQL/i
     ];
 
-    for (const pattern of sqliPatterns) {
-      const matches = bodyHTML.match(pattern);
-      if (matches && matches.length > 0) {
+    for (const pattern of errorPatterns) {
+      const match = bodyText.match(pattern);
+      if (match) {
         sqli.hasPatterns = true;
-        sqli.patterns.push(`${matches.length} SQL injection patterns: ${pattern}`);
+        sqli.errorDisclosure = true;
+        sqli.issues.push(`SQL error disclosure: ${match[0].substring(0, 80)}`);
       }
     }
 
-    // Check for form parameters that might be vulnerable
     const forms = document.querySelectorAll('form');
     for (const form of forms) {
       const inputs = form.querySelectorAll('input, select, textarea');
@@ -1823,7 +1775,6 @@ export class SecurityScanTool {
       }
     }
 
-    // Check URL parameters
     const urlParams = new URLSearchParams(window.location.search);
     for (const param of urlParams) {
       sqli.parameters.push(param[0]);
@@ -1835,36 +1786,32 @@ export class SecurityScanTool {
   checkCommandInjection() {
     const cmdi = {
       hasPatterns: false,
-      patterns: [],
-      forms: [],
+      issues: [],
       parameters: []
     };
 
-    const bodyHTML = document.body.innerHTML;
+    const bodyText = document.body.textContent || '';
 
-    // Check for command injection patterns
-    const cmdiPatterns = [
-      /;\s*\w+/g,
-      /\|\s*\w+/g,
-      /&&\s*\w+/g,
-      /\$\(/g,
-      /`[^`]*`/g,
-      /exec\s*\(/gi,
-      /system\s*\(/gi,
-      /passthru\s*\(/gi,
-      /shell_exec\s*\(/gi,
-      /eval\s*\(/gi
+    const errorPatterns = [
+      /command not found/i,
+      /permission denied/i,
+      /No such file or directory/i,
+      /cannot access/i,
+      /bin\/sh/i,
+      /bin\/bash/i,
+      /usr\/bin/i,
+      /etc\/passwd/i,
+      /etc\/shadow/i
     ];
 
-    for (const pattern of cmdiPatterns) {
-      const matches = bodyHTML.match(pattern);
-      if (matches && matches.length > 0) {
+    for (const pattern of errorPatterns) {
+      const match = bodyText.match(pattern);
+      if (match) {
         cmdi.hasPatterns = true;
-        cmdi.patterns.push(`${matches.length} command injection patterns: ${pattern}`);
+        cmdi.issues.push(`Command execution indicator: ${match[0].substring(0, 80)}`);
       }
     }
 
-    // Check for form parameters
     const forms = document.querySelectorAll('form');
     for (const form of forms) {
       const inputs = form.querySelectorAll('input, select, textarea');
@@ -1984,60 +1931,35 @@ export class SecurityScanTool {
   checkMassAssignment() {
     const massAssign = {
       hasPatterns: false,
-      patterns: [],
-      forms: [],
-      frameworks: []
+      issues: [],
+      forms: []
     };
 
-    const bodyHTML = document.body?.innerHTML || "";
+    const scripts = document.querySelectorAll('script:not([src])');
+    const scriptText = Array.from(scripts).map(s => s.textContent).join(' ');
 
-    // Check for mass assignment patterns
     const massAssignPatterns = [
-      /mass_assign/gi,
-      /attr_accessible/gi,
-      /permit/gi,
-      /strong_parameters/gi,
-      /whitelist/gi,
-      /blacklist/gi,
-      /fill\s*\(/gi,
-      /assign\s*\(/gi,
-      /merge\s*\(/gi,
-      /update\s*\(/gi
+      { pattern: /mass_assign|attr_accessible|strong_parameters/gi, name: 'Rails mass assignment' },
+      { pattern: /\.permit\(\s*['"]:\w+['"]/g, name: 'Rails permit with symbol' }
     ];
 
-    for (const pattern of massAssignPatterns) {
-      const matches = bodyHTML.match(pattern);
+    for (const { pattern, name } of massAssignPatterns) {
+      const matches = scriptText.match(pattern);
       if (matches && matches.length > 0) {
         massAssign.hasPatterns = true;
-        massAssign.patterns.push(`${matches.length} mass assignment patterns: ${pattern}`);
+        massAssign.issues.push(`${matches.length} ${name}`);
       }
     }
 
-    // Check for frameworks that are vulnerable to mass assignment
-    const frameworkPatterns = [
-      /rails/gi,
-      /django/gi,
-      /laravel/gi,
-      /express/gi
-    ];
-
-    for (const pattern of frameworkPatterns) {
-      const matches = bodyHTML.match(pattern);
-      if (matches) {
-        massAssign.frameworks.push(matches[0]);
-      }
-    }
-
-    // Check for forms with many fields (potential mass assignment)
     const forms = document.querySelectorAll('form');
     for (const form of forms) {
       const inputs = form.querySelectorAll('input, select, textarea');
-      if (inputs.length > 10) {
+      if (inputs.length > 15) {
         massAssign.forms.push({
           action: form.action || 'current',
           fieldCount: inputs.length
         });
-        massAssign.hasPatterns = true;
+        massAssign.issues.push(`Form with many fields (${inputs.length}): review for mass assignment`);
       }
     }
 
@@ -2057,7 +1979,7 @@ export class SecurityScanTool {
             dynamicImports: (bodyHTML.match(/import\\s*\\(/gi)||[]).length,
             evalUsage: (bodyHTML.match(/eval\\s*\\(/gi)||[]).length,
             functionConstructor: (bodyHTML.match(/new\\s+Function\\s*\\(/gi)||[]).length,
-            prototypePollutionSinks: (bodyHTML.match(/Object\\.assign\\s*\\(/gi)||[]).length+(bodyHTML.match(/JSON\\.parse\\s*\\(/gi)||[]).length+(bodyHTML.match(/lodash/gi)||[]).length
+            prototypePollutionSinks: (bodyHTML.match(/__proto__/gi)||[]).length+(bodyHTML.match(/constructor\.prototype/gi)||[]).length+(bodyHTML.match(/lodash\.merge/gi)||[]).length
           };
           if (res.dynamicImports>0) { res.hasIssues=true; res.issues.push('Dynamic imports: '+res.dynamicImports); }
           if (res.evalUsage>0) { res.hasIssues=true; res.issues.push('eval() usage: '+res.evalUsage); }
@@ -3945,79 +3867,56 @@ export class SecurityScanTool {
   async runComplianceCheck(report) {
     const result = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
-        var results = { owasp: {}, pci: {}, gdpr: {}, hipaa: {}, soc2: {}, summary: { total: 0, passed: 0, failed: 0 } };
+        var results = { owasp: {}, pci: {}, gdpr: {}, summary: { total: 0, passed: 0, failed: 0, note: 'Client-side indicators only. Full compliance requires server-side auditing.' } };
 
-        // OWASP Top 10 2021
+        var body = document.body.textContent || '';
+        var url = window.location.href;
+
         results.owasp.checks = [
-          { id: 'A01', name: 'Broken Access Control', passed: true },
-          { id: 'A02', name: 'Cryptographic Failures', passed: window.location.protocol === 'https:' },
-          { id: 'A03', name: 'Injection', passed: document.body.innerHTML.indexOf('eval(') === -1 },
-          { id: 'A04', name: 'Insecure Design', passed: true },
-          { id: 'A05', name: 'Security Misconfiguration', passed: !!document.querySelector('meta[http-equiv=Content-Security-Policy]') },
-          { id: 'A06', name: 'Vulnerable Components', passed: true },
-          { id: 'A07', name: 'Auth Failures', passed: document.cookie.indexOf('Secure') !== -1 || document.cookie.length === 0 },
-          { id: 'A08', name: 'Data Integrity', passed: true },
-          { id: 'A09', name: 'Logging Failures', passed: true },
-          { id: 'A10', name: 'SSRF', passed: document.body.innerHTML.indexOf('localhost') === -1 }
+          { id: 'A01', name: 'Broken Access Control', status: 'INDICATOR', passed: null, note: 'Cannot verify from client-side. Check server authorization logic.' },
+          { id: 'A02', name: 'Cryptographic Failures', status: url.startsWith('https:') ? 'PASS' : 'FAIL', passed: url.startsWith('https:'), note: url.startsWith('https:') ? 'HTTPS in use' : 'Site not using HTTPS' },
+          { id: 'A03', name: 'Injection', status: 'INDICATOR', passed: null, note: 'Cannot fully verify from client-side. Check for eval/innerHTML sinks.' },
+          { id: 'A04', name: 'Insecure Design', status: 'INDICATOR', passed: null, note: 'Requires design review.' },
+          { id: 'A05', name: 'Security Misconfiguration', status: !!document.querySelector('meta[http-equiv=Content-Security-Policy]') ? 'PASS' : 'FAIL', passed: !!document.querySelector('meta[http-equiv=Content-Security-Policy]'), note: 'CSP meta tag ' + (document.querySelector('meta[http-equiv=Content-Security-Policy]') ? 'found' : 'not found') },
+          { id: 'A06', name: 'Vulnerable Components', status: 'INDICATOR', passed: null, note: 'Requires dependency audit (SCA).' },
+          { id: 'A07', name: 'Auth Failures', status: 'INDICATOR', passed: null, note: 'Cannot verify from client-side. Check server session management.' },
+          { id: 'A08', name: 'Data Integrity', status: 'INDICATOR', passed: null, note: 'Check SRI, CI/CD pipeline security.' },
+          { id: 'A09', name: 'Logging Failures', status: 'INDICATOR', passed: null, note: 'Cannot verify from client-side.' },
+          { id: 'A10', name: 'SSRF', status: 'INDICATOR', passed: null, note: 'Cannot verify from client-side. Check server-side URL validation.' }
         ];
-        results.owasp.score = results.owasp.checks.filter(function(c) { return c.passed; }).length;
+        results.owasp.score = results.owasp.checks.filter(function(c) { return c.passed === true; }).length;
+        results.owasp.indeterminate = results.owasp.checks.filter(function(c) { return c.passed === null; }).length;
         results.owasp.total = results.owasp.checks.length;
         results.summary.total += results.owasp.total;
         results.summary.passed += results.owasp.score;
-        results.summary.failed += results.owasp.total - results.owasp.score;
+        results.summary.failed += results.owasp.checks.filter(function(c) { return c.passed === false; }).length;
 
-        // PCI-DSS
         results.pci.checks = [
-          { id: 'PCI-1', name: 'HTTPS Required', passed: window.location.protocol === 'https:' },
-          { id: 'PCI-2', name: 'Strong Crypto', passed: true },
-          { id: 'PCI-3', name: 'Access Control', passed: true },
-          { id: 'PCI-4', name: 'Data Protection', passed: document.querySelectorAll('input[type=password]').length === 0 || document.cookie.indexOf('Secure') !== -1 }
+          { id: 'PCI-1', name: 'HTTPS Required', status: url.startsWith('https:') ? 'PASS' : 'FAIL', passed: url.startsWith('https:'), note: 'Transport security' },
+          { id: 'PCI-2', name: 'Strong Crypto', status: 'INDICATOR', passed: null, note: 'Cannot verify from client-side.' },
+          { id: 'PCI-3', name: 'Access Control', status: 'INDICATOR', passed: null, note: 'Cannot verify from client-side.' },
+          { id: 'PCI-4', name: 'Data Protection', status: 'INDICATOR', passed: null, note: 'Check for sensitive data in client storage.' }
         ];
-        results.pci.score = results.pci.checks.filter(function(c) { return c.passed; }).length;
+        results.pci.score = results.pci.checks.filter(function(c) { return c.passed === true; }).length;
         results.pci.total = results.pci.checks.length;
         results.summary.total += results.pci.total;
         results.summary.passed += results.pci.score;
-        results.summary.failed += results.pci.total - results.pci.score;
+        results.summary.failed += results.pci.checks.filter(function(c) { return c.passed === false; }).length;
 
-        // GDPR
         results.gdpr.checks = [
-          { id: 'GDPR-1', name: 'Cookie Consent', passed: document.body.innerHTML.indexOf('cookie') === -1 || document.body.innerHTML.indexOf('consent') !== -1 },
-          { id: 'GDPR-2', name: 'Privacy Policy', passed: document.body.innerHTML.indexOf('privacy') !== -1 || document.body.innerHTML.indexOf('Privacy') !== -1 },
-          { id: 'GDPR-3', name: 'Data Minimization', passed: document.querySelectorAll('input').length < 20 }
+          { id: 'GDPR-1', name: 'Cookie Consent', status: body.toLowerCase().indexOf('cookie') === -1 || body.toLowerCase().indexOf('consent') !== -1 ? 'PASS' : 'FAIL', passed: body.toLowerCase().indexOf('cookie') === -1 || body.toLowerCase().indexOf('consent') !== -1, note: 'Cookie consent banner check' },
+          { id: 'GDPR-2', name: 'Privacy Policy', status: body.toLowerCase().indexOf('privacy') !== -1 || body.toLowerCase().indexOf('privacy policy') !== -1 ? 'PASS' : 'FAIL', passed: body.toLowerCase().indexOf('privacy') !== -1 || body.toLowerCase().indexOf('privacy policy') !== -1, note: 'Privacy policy link check' },
+          { id: 'GDPR-3', name: 'Data Minimization', status: 'INDICATOR', passed: null, note: 'Cannot verify form data practices from client-side.' }
         ];
-        results.gdpr.score = results.gdpr.checks.filter(function(c) { return c.passed; }).length;
+        results.gdpr.score = results.gdpr.checks.filter(function(c) { return c.passed === true; }).length;
         results.gdpr.total = results.gdpr.checks.length;
         results.summary.total += results.gdpr.total;
         results.summary.passed += results.gdpr.score;
-        results.summary.failed += results.gdpr.total - results.gdpr.score;
+        results.summary.failed += results.gdpr.checks.filter(function(c) { return c.passed === false; }).length;
 
-        // HIPAA
-        results.hipaa.checks = [
-          { id: 'HIPAA-1', name: 'Encryption', passed: window.location.protocol === 'https:' },
-          { id: 'HIPAA-2', name: 'Access Control', passed: true },
-          { id: 'HIPAA-3', name: 'Audit Controls', passed: true }
-        ];
-        results.hipaa.score = results.hipaa.checks.filter(function(c) { return c.passed; }).length;
-        results.hipaa.total = results.hipaa.checks.length;
-        results.summary.total += results.hipaa.total;
-        results.summary.passed += results.hipaa.score;
-        results.summary.failed += results.hipaa.total - results.hipaa.score;
-
-        // SOC 2
-        results.soc2.checks = [
-          { id: 'SOC2-1', name: 'Security', passed: window.location.protocol === 'https:' },
-          { id: 'SOC2-2', name: 'Availability', passed: true },
-          { id: 'SOC2-3', name: 'Processing Integrity', passed: true },
-          { id: 'SOC2-4', name: 'Confidentiality', passed: true },
-          { id: 'SOC2-5', name: 'Privacy', passed: document.body.innerHTML.indexOf('privacy') !== -1 }
-        ];
-        results.soc2.score = results.soc2.checks.filter(function(c) { return c.passed; }).length;
-        results.soc2.total = results.soc2.checks.length;
-        results.summary.total += results.soc2.total;
-        results.summary.passed += results.soc2.score;
-        results.summary.failed += results.soc2.total - results.soc2.score;
-
-        results.summary.complianceRate = Math.round((results.summary.passed / results.summary.total) * 100);
+        var determined = results.summary.total - results.owasp.indeterminate;
+        results.summary.complianceRate = determined > 0 ? Math.round((results.summary.passed / determined) * 100) : null;
+        results.summary.note = 'Many checks are client-side indicators only. Full compliance requires server-side audit.';
 
         return results;
       })()`,

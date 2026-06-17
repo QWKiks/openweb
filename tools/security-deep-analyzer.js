@@ -109,10 +109,10 @@ export class DeepSecurityAnalyzer {
 
     const bodyHTML = document.body.innerHTML;
     const pollutionSinks = [
-      /Object\.assign\s*\(/gi,
-      /JSON\.parse\s*\(/gi,
-      /\.extend\s*\(/gi,
-      /lodash/gi,
+      /__proto__/gi,
+      /constructor\.prototype/gi,
+      /lodash\.merge/gi,
+      /lodash\.extend/gi,
       /jquery\.extend/gi
     ];
     for (const pattern of pollutionSinks) {

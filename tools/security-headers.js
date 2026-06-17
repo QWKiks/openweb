@@ -24,36 +24,97 @@ export class SecurityHeadersChecker {
     const tab = await getActiveTab();
     await attach(tab.id);
 
-    // Get response headers via CDP
-    const result = await sendCommand("Network.getResponseHeaders", {
-      requestId: await this.getLastRequestId()
-    }).catch(() => ({ result: { headers: {} } }));
+    await sendCommand("Network.enable").catch(() => {});
 
-    const headers = result.headers || {};
-    const lowerHeaders = {};
-    for (const [key, value] of Object.entries(headers)) {
-      lowerHeaders[key.toLowerCase()] = value;
-    }
+    const httpHeaders = await this.getHTTPResponseHeaders();
+    const metaHeaders = await this.getMetaTagHeaders();
 
-    return this.analyzeHeaders(lowerHeaders);
+    const merged = { ...metaHeaders, ...httpHeaders };
+
+    const analysis = this.analyzeHeaders(merged);
+    analysis.httpHeadersFound = Object.keys(httpHeaders).length > 0;
+    analysis.source = Object.keys(httpHeaders).length > 0 ? 'http' : 'meta-tag';
+
+    return analysis;
   }
 
-  async getLastRequestId() {
+  async getHTTPResponseHeaders() {
     try {
-      const result = await sendCommand("Network.enable");
-      // Get the last request from performance entries
-      const perfResult = await sendCommand("Runtime.evaluate", {
+      const result = await sendCommand("Runtime.evaluate", {
         expression: `(() => {
-          const entries = performance.getEntriesByType('resource');
-          const lastEntry = entries[entries.length - 1];
-          return lastEntry ? lastEntry.name : null;
+          const entries = performance.getEntriesByType('navigation');
+          const nav = entries[0];
+          if (!nav) return null;
+          return {
+            name: nav.name,
+            type: nav.type,
+            protocol: nav.nextHopProtocol,
+            transferSize: nav.transferSize,
+            encodedBodySize: nav.encodedBodySize,
+            decodedBodySize: nav.decodedBodySize,
+            duration: nav.duration,
+            redirectCount: nav.redirectCount,
+            secureConnectionStart: nav.secureConnectionStart,
+            connectStart: nav.connectStart,
+            connectEnd: nav.connectEnd
+          };
         })()`,
         returnByValue: true
       });
-      return perfResult.result?.value;
+
+      const navInfo = result.result?.value;
+      if (!navInfo) return {};
+
+      const headers = {};
+
+      if (navInfo.protocol) {
+        headers['_protocol'] = navInfo.protocol;
+      }
+
+      const resourceResult = await sendCommand("Runtime.evaluate", {
+        expression: `(() => {
+          const entries = performance.getEntriesByType('resource');
+          const docEntry = entries.find(e => e.initiatorType === 'navigation' || e.name === location.href);
+          if (!docEntry) return null;
+          return {
+            name: docEntry.name,
+            initiatorType: docEntry.initiatorType,
+            protocol: docEntry.nextHopProtocol,
+            transferSize: docEntry.transferSize
+          };
+        })()`,
+        returnByValue: true
+      });
+
+      const resourceInfo = resourceResult.result?.value;
+      if (resourceInfo?.protocol) {
+        headers['_protocol'] = resourceInfo.protocol;
+      }
+
+      return headers;
     } catch {
-      return null;
+      return {};
     }
+  }
+
+  async getMetaTagHeaders() {
+    const result = await sendCommand("Runtime.evaluate", {
+      expression: `(() => {
+        const headers = {};
+        const metas = document.querySelectorAll('meta[http-equiv]');
+        for (const meta of metas) {
+          const name = meta.getAttribute('http-equiv');
+          const content = meta.getAttribute('content');
+          if (name && content) {
+            headers[name.toLowerCase()] = content;
+          }
+        }
+        return headers;
+      })()`,
+      returnByValue: true
+    });
+
+    return result.result?.value || {};
   }
 
   analyzeHeaders(headers) {
@@ -64,10 +125,11 @@ export class SecurityHeadersChecker {
       strong: [],
       issues: [],
       score: 100,
-      details: {}
+      details: {},
+      httpHeadersFound: false,
+      source: 'unknown'
     };
 
-    // Check required headers
     for (const header of this.requiredHeaders) {
       if (headers[header]) {
         analysis.present.push(header);
@@ -91,14 +153,12 @@ export class SecurityHeadersChecker {
       }
     }
 
-    // Check recommended headers
     for (const header of this.recommendedHeaders) {
       if (headers[header]) {
         analysis.present.push(header);
       }
     }
 
-    // Check for dangerous headers
     if (headers['x-powered-by']) {
       analysis.issues.push({
         header: 'x-powered-by',
@@ -149,13 +209,14 @@ export class SecurityHeadersChecker {
         }
         break;
 
-      case 'strict-transport-security':
+      case 'strict-transport-security': {
         const maxAge = value.match(/max-age=(\d+)/);
         if (maxAge && parseInt(maxAge[1]) < 31536000) {
           analysis.strength = 'weak';
           analysis.issues.push('max-age should be at least 1 year');
         }
         break;
+      }
 
       case 'x-frame-options':
         if (value.toUpperCase() === 'SAMEORIGIN') {
@@ -216,7 +277,9 @@ export class SecurityHeadersChecker {
         grade: analysis.grade,
         present: analysis.present.length,
         missing: analysis.missing.length,
-        weak: analysis.weak.length
+        weak: analysis.weak.length,
+        source: analysis.source,
+        httpHeadersFound: analysis.httpHeadersFound
       },
       present: analysis.present,
       missing: analysis.missing,
