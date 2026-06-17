@@ -40,6 +40,7 @@ export const TOOLS = [
         interactiveOnly: { type: "boolean", description: "Filter out non-interactive static text nodes and branches to maximize token economy (default: true)", default: true },
         maxLength: { type: "number", description: "Maximum tree size in characters (default: 50000). Larger trees are truncated to save tokens.", default: 50000 },
         maxDepth: { type: "number", description: "Maximum nesting depth for the indented text format (default: 8). Reduces token count on deeply nested pages.", default: 8 },
+        compact: { type: "boolean", description: "Return minimal output: only @e refs with tag/name, no full tree. Reduces tokens by ~80%.", default: false },
         tabId: { type: "number", description: "Tab ID to target (default: active tab)" },
       },
     },
@@ -141,6 +142,7 @@ export const TOOLS = [
       type: "object",
       properties: {
         code: { type: "string", description: "JavaScript code to execute. Examples: 'document.title' (read state), 'window.scrollTo(0, 1000)' (scroll page), 'document.querySelector(\"input\").focus()' (focus input)" },
+        compact: { type: "boolean", description: "Truncate long string results (>500 chars) and summarize large objects. Saves tokens.", default: false },
         tabId: { type: "number", description: "Tab ID to target (default: active tab)" },
       },
       required: ["code"],
@@ -149,7 +151,12 @@ export const TOOLS = [
   {
     name: "list_tabs",
     description: "List all open browser tabs.",
-    inputSchema: { type: "object", properties: {} },
+    inputSchema: {
+      type: "object",
+      properties: {
+        compact: { type: "boolean", description: "Return only title+url per tab (default: false)", default: false },
+      },
+    },
   },
   {
     name: "close_tab",
@@ -189,6 +196,7 @@ export const TOOLS = [
         ruleId: { type: "string", description: "Interception rule ID to remove" },
         maxMessages: { type: "number", description: "Maximum messages to read/capture (for websocket_monitor, default: 100)", default: 100 },
         url: { type: "string", description: "Target URL to trace redirect chain for (for redirect_chain cmd)" },
+        compact: { type: "boolean", description: "Return only counts + first 5 entries instead of full list. For list/history cmds.", default: false },
         tabId: { type: "number", description: "Tab ID to target (default: active tab)" },
       },
       required: ["cmd"],
@@ -233,6 +241,7 @@ export const TOOLS = [
           default: "text",
         },
         maxLength: { type: "number", description: "Maximum text length to return (default: 50000)", default: 50000 },
+        compact: { type: "boolean", description: "Truncate to first 2000 chars with token estimate. For quick page reading.", default: false },
         includeHidden: { type: "boolean", description: "Include hidden/invisible elements (default: false)", default: false },
         tabId: { type: "number", description: "Tab ID to target (default: active tab)" },
       },
@@ -247,6 +256,7 @@ export const TOOLS = [
         selector: { type: "string", description: "CSS selector or @e ref of the DOM element to target. Examples: '@e12' (snapshot ref), 'article.post-content' (CSS). (default: 'body' for markdown, 'table' for table)", default: "body" },
         as: { type: "string", description: "Extraction format: 'markdown' (default, clean Markdown representation) or 'table' (structured JSON array of extracted table data)", enum: ["markdown", "table"], default: "markdown" },
         maxRows: { type: "number", description: "Maximum rows to extract when extracting structured table data (default: 500)", default: 500 },
+        compact: { type: "boolean", description: "Truncate to first 2000 chars with token estimate. For quick page reading.", default: false },
         tabId: { type: "number", description: "Tab ID to target (default: active tab)" },
       },
     },
@@ -323,6 +333,7 @@ export const TOOLS = [
         type: { type: "string", description: "Filter by specific log type: log, warn, error, info, debug" },
         limit: { type: "number", description: "Max entries to return (default: 100)" },
         offset: { type: "number", description: "Offset for pagination (default: 0)" },
+        compact: { type: "boolean", description: "Return only counts by level + first 5 entries. For quick error checks.", default: false },
         tabId: { type: "number", description: "Tab ID to target (default: active tab)" },
       },
       required: ["cmd"],

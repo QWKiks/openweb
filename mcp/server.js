@@ -361,7 +361,7 @@ function sendToolCall(name, args, progressToken) {
     const TOOL_TIMEOUTS = {
       speech_to_text: 120000,
       translate: 120000,
-      security_scan: 60000,
+      security_scan: 120000,
       audit: 60000,
       design_clone: 60000,
       solve_captcha: 150000,
@@ -933,6 +933,134 @@ server.setRequestHandler(CompleteRequestSchema, async (request) => {
   return { completion: { values: [], hasMore: false } };
 });
 
+function estimateTokens(text) {
+  if (!text) return 0;
+  return Math.ceil(text.length / 4);
+}
+
+function compactSnapshot(tree) {
+  if (!tree) return tree;
+  const lines = tree.split('\n');
+  const compact = [];
+  for (const line of lines) {
+    const refMatch = line.match(/@e[a-z0-9]+/);
+    if (refMatch) {
+      const tagMatch = line.match(/\[([a-z]+)/i);
+      const nameMatch = line.match(/name="([^"]+)"/);
+      const tag = tagMatch ? tagMatch[1] : '?';
+      const name = nameMatch ? nameMatch[1] : '';
+      const indent = line.match(/^(\s*)/)[1];
+      compact.push(`${indent}[${tag} ${refMatch[0]}]${name ? ' "' + name.substring(0, 40) + '"' : ''}`);
+    }
+  }
+  return compact.join('\n') || tree.substring(0, 500);
+}
+
+function compactResult(name, args, result) {
+  if (!args?.compact) return result;
+  if (!result?.content) return result;
+
+  const textContent = result.content.find(c => c.type === "text");
+  if (!textContent) return result;
+
+  const text = textContent.text;
+  const originalTokens = estimateTokens(text);
+
+  let compacted = text;
+  let meta = {};
+
+  switch (name) {
+    case "snapshot":
+      compacted = compactSnapshot(text);
+      meta = { mode: "compact", originalTokens, compactTokens: estimateTokens(compacted), saved: `${Math.round((1 - estimateTokens(compacted) / Math.max(originalTokens, 1)) * 100)}%` };
+      break;
+
+    case "evaluate": {
+      try {
+        const parsed = JSON.parse(text);
+        if (typeof parsed === "string" && parsed.length > 500) {
+          compacted = parsed.substring(0, 500) + `... [truncated, ${estimateTokens(parsed)} tokens]`;
+        } else if (Array.isArray(parsed) && parsed.length > 10) {
+          compacted = JSON.stringify(parsed.slice(0, 10)) + `\n... [${parsed.length} items total]`;
+        } else if (typeof parsed === "object" && parsed !== null) {
+          const keys = Object.keys(parsed);
+          if (keys.length > 10) {
+            const compactObj = {};
+            for (const k of keys.slice(0, 10)) compactObj[k] = parsed[k];
+            compacted = JSON.stringify(compactObj) + `\n... [${keys.length} keys total]`;
+          }
+        }
+      } catch {}
+      meta = { mode: "compact", originalTokens, compactTokens: estimateTokens(compacted) };
+      break;
+    }
+
+    case "list_tabs": {
+      try {
+        const parsed = JSON.parse(text);
+        const tabs = parsed?.data?.tabs || parsed?.tabs || [];
+        compacted = JSON.stringify(tabs.map(t => ({ t: t.title?.substring(0, 60), u: t.url?.substring(0, 80), active: t.active })));
+        meta = { mode: "compact", tabCount: tabs.length };
+      } catch {}
+      break;
+    }
+
+    case "get_text":
+    case "get_markdown":
+      if (text.length > 2000) {
+        compacted = text.substring(0, 2000) + `\n\n--- truncated [${estimateTokens(text)} tokens, showing 2000 chars] ---`;
+      }
+      meta = { mode: "compact", originalTokens, compactTokens: estimateTokens(compacted), charCount: text.length };
+      break;
+
+    case "network": {
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed?.requests) {
+          const requests = parsed.requests;
+          compacted = JSON.stringify({
+            total: requests.length,
+            sample: requests.slice(0, 5).map(r => ({ url: r.url?.substring(0, 80), status: r.status, method: r.method }))
+          });
+        } else if (parsed?.history) {
+          const history = parsed.history;
+          compacted = JSON.stringify({
+            total: history.length,
+            sample: history.slice(0, 5).map(r => ({ url: r.name?.substring(0, 80), type: r.initiatorType, duration: Math.round(r.duration) }))
+          });
+        }
+        meta = { mode: "compact" };
+      } catch {}
+      break;
+    }
+
+    case "console": {
+      try {
+        const parsed = JSON.parse(text);
+        const entries = parsed?.entries || parsed?.data?.entries || [];
+        const byLevel = {};
+        for (const e of entries) byLevel[e.type || e.level || 'log'] = (byLevel[e.type || e.level || 'log'] || 0) + 1;
+        compacted = JSON.stringify({
+          counts: byLevel,
+          total: entries.length,
+          recent: entries.slice(-5).map(e => ({ level: e.type || e.level, text: (e.text || e.args?.[0] || '').substring(0, 120) }))
+        });
+        meta = { mode: "compact" };
+      } catch {}
+      break;
+    }
+
+    default:
+      return result;
+  }
+
+  return {
+    ...result,
+    content: [{ type: "text", text: compacted }],
+    structuredContent: { ...(result.structuredContent || {}), ...meta },
+  };
+}
+
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
   const { name, arguments: args } = request.params;
   logInfo("MCP tool call received", { name, args });
@@ -1173,7 +1301,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       },
     };
     if (args?.idempotencyKey) idempotencyCache.set(args.idempotencyKey, { ts: Date.now(), result: snapshotResult });
-    return snapshotResult;
+    return compactResult(name, args, snapshotResult);
   }
 
   if (name === "screenshot" && data?.data) {
@@ -1224,7 +1352,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
   if (args?.idempotencyKey) idempotencyCache.set(args.idempotencyKey, { ts: Date.now(), result: output });
 
-  return output;
+  return compactResult(name, args, output);
 });
 
 const transport = process.argv.includes("--transport")
