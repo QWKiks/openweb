@@ -43,7 +43,7 @@ function safeSend(ws, data) {
 }
 
 function isOriginAllowed(origin, roleHint) {
-  if (!origin || origin === "null") return false;
+  if (!origin || origin === "null") return true; // Node.js clients have no origin
 
   try {
     const parsed = new URL(origin);
