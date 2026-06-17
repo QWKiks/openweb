@@ -347,16 +347,12 @@ function sendToolCall(name, args, progressToken) {
       }
     }
 
-    
-
     const toolArgs = { ...args };
     const idempotencyKey = toolArgs.idempotencyKey;
     delete toolArgs.idempotencyKey;
 
     const requestId = randomUUID();
     logInfo("Sending tool call", { name, requestId });
-
-    
 
     const TOOL_TIMEOUTS = {
       speech_to_text: 120000,
@@ -371,10 +367,6 @@ function sendToolCall(name, args, progressToken) {
     };
     const DEFAULT_TIMEOUT = 15000;
     const toolTimeout = TOOL_TIMEOUTS[name] || DEFAULT_TIMEOUT;
-
-    const DESTRUCTIVE_TOOL_SET = new Set(["close_tab", "dismiss_overlay"]);
-
-    
 
     let progressInterval = null;
     if (progressToken && TOOL_TIMEOUTS[name]) {
@@ -397,7 +389,7 @@ function sendToolCall(name, args, progressToken) {
       if (progressInterval) clearInterval(progressInterval);
       pendingCalls.delete(requestId);
       logError("Tool call timeout", { name, requestId, timeoutMs: toolTimeout });
-      const isDestructive = DESTRUCTIVE_TOOL_SET.has(name);
+      const isDestructive = DESTRUCTIVE_TOOLS.has(name);
       resolve({
         error: `Tool call timed out (${toolTimeout / 1000}s): ${name}`,
         isRetrySafe: !isDestructive,
@@ -1088,6 +1080,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   }
 
   if (name === "navigate_smart") {
+    if (!args?.url) return errorResult("navigate_smart requires 'url' parameter", nextStep);
     logInfo("Executing navigate_smart workflow");
     const navResult = await sendToolCall("navigate", { url: args.url });
     if (navResult.error) return errorResult(navResult.error, nextStep);

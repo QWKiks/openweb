@@ -117,7 +117,7 @@ export class WorkflowEngine {
           const fillArgs = { selector: matched.ref, value: matched.value || args.value };
           const res = await this.sendToolCall("fill", fillArgs);
 
-          if (res.error && res.error.includes("comboboxDetected")) {
+          if (res.data?.comboboxDetected) {
             const autoRes = await this.sendToolCall("select_autocomplete", {
               selector: matched.ref,
               text: matched.value || args.value,
@@ -279,7 +279,7 @@ function sleep(ms) {
 export function createRefExtractor() {
   return (tree) => {
     const refs = {};
-    const regex = /\[(\w+)[\s@](e\d+)\](?:\s+name="([^"]*)")?/g;
+    const regex = /\[(\w+)\s+@(e\d+)\](?:\s+name="([^"]*)")?/g;
     let match;
     while ((match = regex.exec(tree)) !== null) {
       const [, role, ref, name] = match;
