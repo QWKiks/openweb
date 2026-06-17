@@ -206,7 +206,7 @@ export class SecurityScanTool {
         return report;
       })()`,
       returnByValue: true,
-      awaitPromise: false,
+      awaitPromise: true,
     });
 
     if (result.exceptionDetails) {
