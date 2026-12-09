@@ -37,6 +37,7 @@ export class FillTool {
     });
 
     if (result.exceptionDetails) throw new Error(`fill: ${result.exceptionDetails.text}`);
+    if (result.result.value?.error) throw new Error(result.result.value.error);
     return result.result.value || { success: true };
   }
 
@@ -64,7 +65,7 @@ export class FillTool {
     const result = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
         const el = document.querySelector(${JSON.stringify(selector)});
-        if (!el) return { error: 'element not found: ${selector}' };
+        if (!el) return { error: ${JSON.stringify("element not found: " + selector)} };
         ${generateFillCode("el", value)}
       })()`,
       returnByValue: true,
@@ -86,68 +87,39 @@ export class FillTool {
                                     
    
 function generateFillCode(targetExpr, value) {
-  const jsonValue = JSON.stringify(value);
+  const jsonValue = JSON.stringify(String(value));
   return `
-    const __target = ${targetExpr};
-    __target.focus();
+    const field = ${targetExpr};
+    const tag = field.tagName;
+    const type = (field.type || '').toLowerCase();
+    if (tag === 'SELECT') return { error: 'fill: this is a <select>, use select(selector, value)' };
+    if (tag === 'INPUT' && type === 'file') return { error: 'fill: this is a file input, use upload(selector, files)' };
+    if (tag === 'INPUT' && ['checkbox', 'radio', 'button', 'submit', 'reset', 'image'].includes(type)) {
+      return { error: 'fill: <input type=' + type + '> takes no text, use click(selector)' };
+    }
+    if (!field.isContentEditable && tag !== 'INPUT' && tag !== 'TEXTAREA') {
+      return { error: 'fill: <' + tag.toLowerCase() + '> is not a text field' };
+    }
+    field.focus();
+    const combobox = field.getAttribute('role') === 'combobox' || field.hasAttribute('aria-autocomplete') || !!field.closest('[role="combobox"]');
 
-    // --- combobox / autocomplete detection ---
-    const __role = (__target.getAttribute('role') || '').toLowerCase();
-    const __ariaAuto = __target.hasAttribute('aria-autocomplete');
-    const __parentCombobox = __target.closest('[role="combobox"]');
-    const __isCombobox = __role === 'combobox' || __ariaAuto || !!__parentCombobox;
-
-    if (__target.isContentEditable) {
-      const __sel = window.getSelection();
-      if (__sel) {
-        const __range = document.createRange();
-        __range.selectNodeContents(__target);
-        __sel.removeAllRanges();
-        __sel.addRange(__range);
+    if (field.isContentEditable) {
+      const range = document.createRange();
+      range.selectNodeContents(field);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      if (!document.execCommand('insertText', false, ${jsonValue})) {
+        field.textContent = ${jsonValue};
+        field.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: ${jsonValue}, bubbles: true }));
       }
-      let __inserted = false;
-      try {
-        __inserted = document.execCommand('insertText', false, ${jsonValue});
-      } catch (_e) {
-        __inserted = false;
-      }
-      if (!__inserted) {
-        __target.textContent = ${jsonValue};
-        __target.dispatchEvent(new InputEvent('input', {
-          inputType: 'insertText',
-          data: ${jsonValue},
-          bubbles: true,
-        }));
-      }
-      return {
-        success: true, tag: __target.tagName, mode: 'contenteditable',
-        comboboxDetected: __isCombobox,
-        actualValue: __target.textContent,
-        suggestion: __isCombobox ? 'This field appears to be a combobox/autocomplete. fill() sets text but may NOT trigger the autocomplete dropdown. For proper autocomplete interaction, use select_autocomplete() instead.' : undefined
-      };
+      return { success: true, actualValue: field.textContent, comboboxDetected: combobox };
     }
 
-    const __nativeSetter = Object.getOwnPropertyDescriptor(
-      window.HTMLInputElement.prototype, 'value'
-    )?.set || Object.getOwnPropertyDescriptor(
-      window.HTMLTextAreaElement.prototype, 'value'
-    )?.set;
-    if (__nativeSetter) {
-      __nativeSetter.call(__target, ${jsonValue});
-    } else {
-      __target.value = ${jsonValue};
-    }
-    __target.dispatchEvent(new Event('input', { bubbles: true }));
-    __target.dispatchEvent(new Event('change', { bubbles: true }));
-
-    // Read back the actual value after set
-    const __actualValue = __target.value;
-
-    return {
-      success: true, tag: __target.tagName, mode: 'value',
-      comboboxDetected: __isCombobox,
-      actualValue: __actualValue,
-      suggestion: __isCombobox ? 'This field appears to be a combobox/autocomplete. fill() sets the value directly but may NOT trigger the autocomplete dropdown. For proper autocomplete interaction, use select_autocomplete() instead.' : undefined
-    };
+    // the native setter keeps React and similar libraries aware of the change
+    const proto = tag === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value').set.call(field, ${jsonValue});
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    return { success: true, actualValue: field.value, comboboxDetected: combobox };
   `;
 }

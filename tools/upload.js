@@ -40,35 +40,16 @@ export class UploadTool {
 
     
 
-    const params = { files };
+    // fileData is only needed where the browser cannot open local paths itself (Firefox)
+    const params = { files, ...(args.fileData ? { fileData: args.fileData } : {}) };
     if (backendNodeId != null) {
       params.backendNodeId = backendNodeId;
     } else {
       params.nodeId = nodeId;
     }
 
+    // this also fires the native input and change events
     await sendCommand("DOM.setFileInputFiles", params);
-
-    
-
-    const targetNodeId = backendNodeId != null
-      ? (await sendCommand("DOM.pushNodesByBackendIdsToFrontend", { backendNodeIds: [backendNodeId] })).nodeIds[0]
-      : nodeId;
-
-    if (targetNodeId) {
-      try {
-        const { object } = await sendCommand("DOM.resolveNode", { nodeId: targetNodeId });
-        if (object?.objectId) {
-          await sendCommand("Runtime.callFunctionOn", {
-            objectId: object.objectId,
-            functionDeclaration: `function() { this.dispatchEvent(new Event('change', { bubbles: true })); this.dispatchEvent(new Event('input', { bubbles: true })); }`,
-          });
-        }
-      } catch {
-        
-
-      }
-    }
 
     return { success: true, selector, fileCount: files.length, files };
   }

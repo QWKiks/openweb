@@ -32,6 +32,7 @@ export class DomMutationsTool {
           });
           
           observer.observe(document.body, { childList: true, subtree: true, attributes: true });
+          window.__mutationObserver = observer;
           window.__mutationObserverActive = true;
           return { status: "started" };
         })()`,
@@ -67,6 +68,7 @@ export class DomMutationsTool {
     if (action === "stop") {
       const result = await sendCommand("Runtime.evaluate", {
         expression: `(() => {
+          window.__mutationObserver?.disconnect();
           window.__mutationObserverActive = false;
           return { status: "stopped" };
         })()`,

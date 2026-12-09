@@ -37,6 +37,7 @@ export class IframeTool {
       });
 
       if (result.exceptionDetails) throw new Error(`iframe_list: ${result.exceptionDetails.text}`);
+      if (result.result?.value?.error) throw new Error(`iframe_list: ${result.result.value.error}`);
       return result.result?.value || {};
     }
 
@@ -68,6 +69,7 @@ export class IframeTool {
       });
 
       if (result.exceptionDetails) throw new Error(`iframe_list: ${result.exceptionDetails.text}`);
+      if (result.result?.value?.error) throw new Error(`iframe_list: ${result.result.value.error}`);
       return result.result?.value || {};
     }
 

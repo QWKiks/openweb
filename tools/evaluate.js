@@ -18,6 +18,8 @@ export class EvaluateTool {
       expression: code,
       returnByValue: true,
       awaitPromise: true,
+      // Firefox runs the other tools\u2019 code apart from the page; the user\u2019s code needs the page globals
+      ...(chrome.debugger.isEmulated ? { pageWorld: true } : {}),
     });
 
     if (result.exceptionDetails) {

@@ -4,6 +4,12 @@ import { getActiveTab, setLastReferencedTab } from "../lib/tab-manager.js";
 const TABS_STORAGE_KEY = "openweb_session";
 const AUTH_STORAGE_KEY = "openweb_auth_session";
 
+const countSession = (s) => ({
+  cookies: s.cookies?.length || 0,
+  localStorage: Object.keys(s.localStorage || {}).length,
+  sessionStorage: Object.keys(s.sessionStorage || {}).length,
+});
+
 export class StateTool {
   name = "state";
 
@@ -233,13 +239,13 @@ export class StateTool {
             const targetKey = ${JSON.stringify(key || null)};
             if (targetKey) {
               const val = storage.getItem(targetKey);
-              try { return { key: targetKey, value: JSON.parse(val) }; } catch { return { key: targetKey, value: val }; }
+              return { key: targetKey, value: val };
             }
             const all = {};
             for (let i = 0; i < storage.length; i++) {
               const k = storage.key(i);
               const v = storage.getItem(k);
-              try { all[k] = JSON.parse(v); } catch { all[k] = v; }
+              all[k] = v;
             }
             return all;
           } catch (e) {
@@ -317,10 +323,14 @@ export class StateTool {
   async handleAll(cmd, args, tab) {
     switch (cmd) {
       case "save":
-        return this.saveAll(tab);
+        return this.saveAll(tab, args);
       case "restore":
       case "load":
         return this.loadAll(args, tab);
+      case "info": {
+        const data = (await chrome.storage.local.get(AUTH_STORAGE_KEY))[AUTH_STORAGE_KEY];
+        return data ? { saved: true, ...countSession(data) } : { saved: false };
+      }
       case "clear":
         await chrome.storage.local.remove(AUTH_STORAGE_KEY);
         return { success: true, message: "Saved auth session cleared." };
@@ -329,7 +339,7 @@ export class StateTool {
     }
   }
 
-  async saveAll(tab) {
+  async saveAll(tab, args = {}) {
     await attach(tab.id);
     await sendCommand("Network.enable");
 
@@ -341,10 +351,8 @@ export class StateTool {
 
     const storageResult = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
-        return {
-          localStorage: { ...localStorage },
-          sessionStorage: { ...sessionStorage }
-        };
+        const read = (s) => Object.fromEntries(Array.from({ length: s.length }, (_, i) => [s.key(i), s.getItem(s.key(i))]));
+        return { localStorage: read(localStorage), sessionStorage: read(sessionStorage) };
       })()`,
       returnByValue: true,
       awaitPromise: false,
@@ -369,8 +377,8 @@ export class StateTool {
     return {
       success: true,
       url: tab.url,
-      timestamp: new Date().toISOString(),
-      session: sessionData,
+      ...countSession(sessionData),
+      ...(args.includeData ? { session: sessionData } : {}),
     };
   }
 

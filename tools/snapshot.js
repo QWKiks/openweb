@@ -19,14 +19,11 @@ export class SnapshotTool {
 
     const format = args.format || "text";
     const maxLength = args.maxLength || 50000;
-    let maxDepth = args.maxDepth || 8;
+    // generic wrappers are already flattened, so a deep limit only guards against pathological pages
+    const maxDepth = args.maxDepth || 30;
 
     const tab = await getActiveTab();
     await attach(tab.id);
-
-    if (args.adaptiveDepth !== false && !args.maxDepth) {
-      maxDepth = this.detectAdaptiveDepth(tab.url);
-    }
 
     beginSnapshot();
 
@@ -79,13 +76,13 @@ export class SnapshotTool {
       }
     }
 
-    const currentHash = this.simpleHash(treeStr);
+    const currentHash = this.simpleHash(`${tab.id}|${tab.url}|${treeStr}`);
 
     if (currentHash === lastSnapshotHash && args.force !== true) {
       return {
         unchanged: true,
         cached: true,
-        hint: "Page tree unchanged since last snapshot. Use existing @e refs.",
+        hint: "Page tree unchanged since last snapshot. Use existing @e refs, or pass force: true to get the tree again.",
         url: tab.url
       };
     }
@@ -113,15 +110,6 @@ export class SnapshotTool {
     return (h >>> 0).toString(36).slice(0, 8);
   }
 
-  detectAdaptiveDepth(url) {
-    if (!url) return 8;
-    const simplePatterns = [/\/login/i, /\/signin/i, /\/signup/i, /\/register/i, /\.html$/];
-    const complexPatterns = [/\/dashboard/i, /\/admin/i, /\/app/i, /\.tsx?$/, /\.jsx?$/];
-    if (simplePatterns.some(p => p.test(url))) return 4;
-    if (complexPatterns.some(p => p.test(url))) return 10;
-    return 8;
-  }
-
   buildTree(nodes, allowedBackendIds, interactiveOnly) {
     const nodeMap = new Map();
     for (const node of nodes) nodeMap.set(node.nodeId, node);
@@ -140,7 +128,8 @@ export class SnapshotTool {
       }
 
       const role = node.role?.value;
-      if (!role || role === "none" || role === "generic") {
+      if (role === "InlineTextBox" || role === "LineBreak") return null;
+      if (!role || role === "none" || role === "generic" || role === "MenuListPopup") {
         if (node.childIds?.length) {
           const children = [];
           for (const childId of node.childIds) {
@@ -182,7 +171,9 @@ export class SnapshotTool {
             }
           }
         }
-        if (children.length > 0) entry.children = children;
+        // a text node that only repeats its parent's name adds nothing
+        const useful = children.filter((c) => !(c.role === "StaticText" && c.name === entry.name));
+        if (useful.length > 0) entry.children = useful;
       }
 
       
@@ -213,30 +204,25 @@ export class SnapshotTool {
     return results;
   }
 
-  formatToIndentedText(nodes, depth = 0, maxDepth = 8) {
+  /** One line per node: role "name" =value @ref */
+  formatToIndentedText(nodes, depth = 0, maxDepth = 30) {
     if (!nodes || nodes.length === 0) return "";
     const parts = [];
-    const indent = "  ".repeat(depth);
+    const indent = " ".repeat(depth);
     for (const node of nodes) {
       if (Array.isArray(node)) {
         parts.push(this.formatToIndentedText(node, depth, maxDepth));
         continue;
       }
-      
-      const nodeParts = [];
-      nodeParts.push(`[${node.role}`);
-      if (node.ref) nodeParts.push(` ${node.ref}`);
-      nodeParts.push(`]`);
-      
-      const extra = [];
-      if (node.name) extra.push(`name="${node.name}"`);
-      if (node.value) extra.push(`value="${node.value}"`);
-      if (node.description) extra.push(`desc="${node.description}"`);
-      
-      const extraStr = extra.length > 0 ? " " + extra.join(" ") : "";
-      parts.push(`${indent}- ${nodeParts.join("")}${extraStr}\n`);
-      
-      if (node.children && node.children.length > 0 && depth < maxDepth) {
+
+      let line = node.role === "StaticText" ? "text" : node.role;
+      if (node.name) line += ` ${JSON.stringify(node.name)}`;
+      if (node.value) line += ` =${JSON.stringify(node.value)}`;
+      if (node.description) line += ` (${node.description})`;
+      if (node.ref) line += ` ${node.ref}`;
+      parts.push(`${indent}${line}\n`);
+
+      if (node.children?.length && depth < maxDepth) {
         parts.push(this.formatToIndentedText(node.children, depth + 1, maxDepth));
       }
     }

@@ -43,7 +43,7 @@ export class SelectAutocompleteTool {
             el.textContent.trim().toLowerCase().includes(${JSON.stringify(args.selectValue.toLowerCase())})
           );
           if (target) { target.click(); return { found: true, text: target.textContent.trim() }; }
-          return { found: false, count: items.length };
+          return { found: false, options: Array.from(items).map(el => el.textContent.trim()).filter(Boolean).slice(0, 10) };
         })()`,
         returnByValue: true,
       });
@@ -59,6 +59,11 @@ export class SelectAutocompleteTool {
           method: "item_click",
         };
       }
+      return {
+        success: false,
+        reason: `no suggestion containing "${args.selectValue}"`,
+        options: selectResult?.options || [],
+      };
     }
 
     await sendCommand("Input.dispatchKeyEvent", {
@@ -75,14 +80,35 @@ export class SelectAutocompleteTool {
       type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13,
     });
 
-    const finalValue = await this.readActiveElementValue();
+    let finalValue = await this.readActiveElementValue();
+    let method = "arrow_down_enter";
 
+    if (finalValue === text) {
+      // the widget ignores the keyboard: click the first visible suggestion
+      const clicked = await sendCommand("Runtime.evaluate", {
+        expression: `(() => {
+          const items = document.querySelectorAll(${JSON.stringify(args.itemSelector || '[role="option"], .autocomplete-item, .suggestion-item')});
+          const item = Array.from(items).find(el => el.offsetParent !== null);
+          if (!item || item.closest('select')) return false;
+          item.click();
+          return true;
+        })()`,
+        returnByValue: true,
+      });
+      if (clicked.result?.value) {
+        finalValue = await this.readActiveElementValue();
+        method = "item_click";
+      }
+    }
+
+    const selected = finalValue !== text;
     return {
-      success: true,
+      success: selected,
       action: "select_autocomplete",
       typedText: text,
       selectedValue: finalValue,
-      method: "arrow_down_enter",
+      method,
+      ...(selected ? {} : { reason: "the field value did not change; check the suggestions with snapshot" }),
     };
   }
 

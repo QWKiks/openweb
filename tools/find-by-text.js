@@ -5,114 +5,65 @@ export class FindByTextTool {
   name = "find_by_text";
 
   async execute(args) {
-    const text = args.text;
+    const { text, tag = null, exact = false, returnMultiple = false } = args;
     if (!text) throw new Error("find_by_text: text is required");
-
-    const tag = args.tag || null;
-    const exact = args.exact ?? false;
-    const returnMultiple = args.returnMultiple ?? false;
 
     const tab = await getActiveTab();
     await attach(tab.id);
 
     const result = await sendCommand("Runtime.evaluate", {
-      expression: `(() => {
-        const searchText = ${JSON.stringify(text)};
-        const exactMatch = ${exact};
-        const targetTag = ${tag ? JSON.stringify(tag.toUpperCase()) : null};
-        const maxResults = ${returnMultiple ? 10 : 1};
-
-        const results = [];
-
-        // Priority 1: aria-label exact match
-        if (!targetTag || targetTag === '*') {
-          document.querySelectorAll('[aria-label]').forEach(el => {
-            if (results.length >= maxResults) return;
-            if (exactMatch ? el.getAttribute('aria-label') === searchText : el.getAttribute('aria-label').toLowerCase().includes(searchText.toLowerCase())) {
-              results.push({ selector: buildSelector(el), tag: el.tagName, text: el.getAttribute('aria-label'), matchBy: 'aria-label' });
-            }
-          });
-        }
-
-        // Priority 2: placeholder
-        if (results.length < maxResults) {
-          document.querySelectorAll('[placeholder]').forEach(el => {
-            if (results.length >= maxResults) return;
-            if (exactMatch ? el.getAttribute('placeholder') === searchText : el.getAttribute('placeholder').toLowerCase().includes(searchText.toLowerCase())) {
-              results.push({ selector: buildSelector(el), tag: el.tagName, text: el.getAttribute('placeholder'), matchBy: 'placeholder' });
-            }
-          });
-        }
-
-        // Priority 3: text content (limited to interactive elements first)
-        const interactiveTags = ['A', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', '[role="button"]', '[role="link"]', '[role="tab"]', '[role="menuitem"]'];
-        const scope = targetTag
-          ? document.querySelectorAll(targetTag)
-          : document.querySelectorAll(interactiveTags.join(','));
-
-        for (const el of scope) {
-          if (results.length >= maxResults) break;
-          const elText = (el.textContent || '').trim();
-          if (!elText) continue;
-          if (elText.length > 200) continue;
-          if (exactMatch ? elText === searchText : elText.toLowerCase().includes(searchText.toLowerCase())) {
-            // Avoid duplicates
-            if (results.some(r => r.selector === buildSelector(el))) continue;
-            results.push({ selector: buildSelector(el), tag: el.tagName, text: elText.slice(0, 100), matchBy: 'text' });
-          }
-        }
-
-        // Priority 4: broader search in all elements if tag is specified
-        if (targetTag && results.length < maxResults) {
-          document.querySelectorAll(targetTag + ':not(' + interactiveTags.join('):not(') + ')').forEach(el => {
-            if (results.length >= maxResults) return;
-            const elText = (el.textContent || '').trim();
-            if (!elText || elText.length > 200) return;
-            if (exactMatch ? elText === searchText : elText.toLowerCase().includes(searchText.toLowerCase())) {
-              if (results.some(r => r.selector === buildSelector(el))) return;
-              results.push({ selector: buildSelector(el), tag: el.tagName, text: elText.slice(0, 100), matchBy: 'text_broad' });
-            }
-          });
-        }
-
-        function buildSelector(el) {
-          if (!el || !el.tagName) return null;
-          const tag = el.tagName.toLowerCase();
-          if (el.id) return '#' + CSS.escape(el.id);
-          // Use parent for uniqueness if needed
-          const parent = el.parentElement;
-          if (parent) {
-            const siblings = Array.from(parent.children).filter(s => s.tagName === el.tagName);
-            if (siblings.length > 1) {
-              const idx = siblings.indexOf(el) + 1;
-              return tag + ':nth-of-type(' + idx + ')';
-            }
-          }
-          return tag;
-        }
-
-        return { found: results.length > 0, count: results.length, results };
-      })()`,
+      expression: `(${search})(${JSON.stringify(text)}, ${JSON.stringify(tag)}, ${!!exact}, ${returnMultiple ? 10 : 1})`,
       returnByValue: true,
-      awaitPromise: false,
     });
-
-    if (result.exceptionDetails) {
-      throw new Error(`find_by_text: ${result.exceptionDetails.text}`);
-    }
-
-    const value = result.result.value;
-    if (!value?.found) {
-      return { success: false, found: false, text, results: [] };
-    }
-
-    return {
-      success: true,
-      found: true,
-      count: value.count,
-      text,
-      results: value.results,
-      preferredSelector: value.results[0]?.selector,
-    };
+    if (result.exceptionDetails) throw new Error(`find_by_text: ${result.exceptionDetails.text}`);
+    const results = result.result.value;
+    return { found: results.length > 0, count: results.length, results, text };
   }
+}
+
+// runs in the page
+function search(text, tag, exact, limit) {
+  const INTERACTIVE = "a,button,input,select,textarea,label,summary,[role=button],[role=link],[role=tab],[role=menuitem],[role=option],[onclick]";
+  const norm = (s) => (s || "").replace(/\s+/g, " ").trim();
+  const wanted = norm(text).toLowerCase();
+
+  const labelsOf = (el) => [
+    el.getAttribute("aria-label"),
+    el.getAttribute("placeholder"),
+    el.getAttribute("title"),
+    el.getAttribute("alt"),
+    el.tagName === "INPUT" && /^(button|submit|reset)$/.test(el.type) ? el.value : null,
+    el.textContent && el.textContent.length <= 300 ? el.textContent : null,
+  ].map(norm).filter(Boolean);
+
+  const unique = (el) => {
+    const parts = [];
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {
+      if (node.id && document.querySelectorAll("#" + CSS.escape(node.id)).length === 1) {
+        parts.unshift("#" + CSS.escape(node.id));
+        break;
+      }
+      const name = node.tagName.toLowerCase();
+      const twins = node.parentElement ? [...node.parentElement.children].filter((c) => c.tagName === node.tagName) : [];
+      parts.unshift(twins.length > 1 ? `${name}:nth-of-type(${twins.indexOf(node) + 1})` : name);
+      if (document.querySelectorAll(parts.join(" > ")).length === 1) break;
+    }
+    return parts.join(" > ");
+  };
+
+  const matches = [];
+  for (const el of document.querySelectorAll(tag || "body *")) {
+    if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|OPTION)$/.test(el.tagName)) continue;
+    if (!el.getClientRects().length || getComputedStyle(el).visibility === "hidden") continue;
+    const label = labelsOf(el).find((l) => (exact ? l.toLowerCase() === wanted : l.toLowerCase().includes(wanted)));
+    if (label) matches.push({ el, label, exact: label.toLowerCase() === wanted, interactive: el.matches(INTERACTIVE) });
+  }
+
+  // keep the most specific element: drop containers whose child matched, and text nodes inside a matched control
+  const kept = matches.filter((m) =>
+    !matches.some((o) => o !== m && m.el.contains(o.el) && !m.interactive) &&
+    !matches.some((o) => o !== m && o.interactive && o.el.contains(m.el)));
+
+  kept.sort((a, b) => b.exact - a.exact || b.interactive - a.interactive || a.label.length - b.label.length);
+  return kept.slice(0, limit).map((m) => ({ selector: unique(m.el), tag: m.el.tagName.toLowerCase(), text: m.label.slice(0, 80) }));
 }

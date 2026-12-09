@@ -1,5 +1,6 @@
 import { attach, sendCommand } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
+import { resolveRef, isRef } from "../lib/snapshot-refs.js";
 
 const MODIFIERS = {
   alt:   { bit: 1, key: "Alt",       code: "AltLeft",      vkc: 18 },
@@ -11,6 +12,7 @@ const MODIFIERS = {
 };
 
 const SHIFT_BIT = MODIFIERS.shift.bit;
+const MAC_COMMANDS = { a: "selectAll", c: "copy", v: "paste", x: "cut", z: "undo" };
 
 let cachedPlatform = null;
 
@@ -113,11 +115,37 @@ function applyShift(keySpec, modifierBits) {
   return { ...keySpec, key: upper, text: upper };
 }
 
+/** Focuses the element; with clear, selects its content so that typing replaces it. */
+async function focusElement(selector, clear) {
+  let objectId;
+  if (isRef(selector)) {
+    const node = resolveRef(selector);
+    if (!node) throw new Error(`send_keys: unknown ref "${selector}". Run snapshot first.`);
+    objectId = (await sendCommand("DOM.resolveNode", { backendNodeId: node.backendDOMNodeId })).object?.objectId;
+  } else {
+    const found = await sendCommand("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(selector)})` });
+    objectId = found.result?.objectId;
+  }
+  if (!objectId) throw new Error(`send_keys: element not found: ${selector}`);
+
+  await sendCommand("Runtime.callFunctionOn", {
+    objectId,
+    functionDeclaration: `function (clear) {
+      this.scrollIntoView({ block: 'center' });
+      this.focus();
+      if (!clear) return;
+      if (typeof this.select === 'function') this.select();
+      else getSelection().selectAllChildren(this);
+    }`,
+    arguments: [{ value: clear }],
+  });
+}
+
 export class SendKeysTool {
   name = "send_keys";
 
   async execute(args) {
-    const { keys, text, perChar, delay } = args;
+    const { keys, text, perChar, delay, selector, clear = false } = args;
 
     // NEW: unicode text input via Input.insertText
     if (text !== undefined) {
@@ -126,6 +154,7 @@ export class SendKeysTool {
       }
       const tab = await getActiveTab();
       await attach(tab.id);
+      if (selector) await focusElement(selector, clear);
 
       if (perChar) {
         const charDelay = delay ?? 50;
@@ -171,6 +200,7 @@ export class SendKeysTool {
 
     const tab = await getActiveTab();
     await attach(tab.id);
+    if (selector) await focusElement(selector, clear);
 
     let dispatched = 0;
 
@@ -199,6 +229,9 @@ export class SendKeysTool {
           key: keySpec.key,
           code: keySpec.code,
           windowsVirtualKeyCode: keySpec.vkc,
+          ...(platform === "mac" && (modifierBits & MODIFIERS.cmd.bit) && MAC_COMMANDS[keySpec.key.toLowerCase()]
+            ? { commands: [MAC_COMMANDS[keySpec.key.toLowerCase()]] }
+            : {}),
           ...textArg,
         });
 

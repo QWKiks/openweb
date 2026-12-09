@@ -225,8 +225,7 @@ describe("Phase 6 Innovations & Optimizations", () => {
           
           assert.ok(res.tree);
           assert.strictEqual(typeof res.tree, "string");
-          assert.ok(res.tree.includes("[button"));
-          assert.ok(res.tree.includes("name=\"Submit Form\""));
+          assert.match(res.tree, /^button "Submit Form" @e[a-z0-9]+$/m);
         } finally {
           chrome.debugger.sendCommand = originalSendCommand;
         }

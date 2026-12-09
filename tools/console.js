@@ -7,6 +7,15 @@ const consoleStore = new Map();
 const MAX_ENTRIES = 500;
 let listenerAdded = false;
 
+function describe(arg) {
+  if (arg.value !== undefined) return typeof arg.value === "object" ? JSON.stringify(arg.value) : String(arg.value);
+  if (arg.preview?.properties) {
+    const props = arg.preview.properties.map((p) => `${p.name}: ${p.value}`).join(", ");
+    return arg.subtype === "array" ? `[${arg.preview.properties.map((p) => p.value).join(", ")}]` : `{${props}}`;
+  }
+  return arg.description ?? arg.type;
+}
+
 function ensureListener() {
   if (listenerAdded) return;
   listenerAdded = true;
@@ -20,7 +29,7 @@ function ensureListener() {
     if (method === "Runtime.consoleAPICalled") {
       const type = params.type; 
 
-      const text = params.args.map((a) => a.value ?? a.description ?? JSON.stringify(a)).join(" ");
+      const text = params.args.map(describe).join(" ");
       store.push({ type, text, timestamp: params.timestamp });
       if (store.length > MAX_ENTRIES) store.splice(0, store.length - MAX_ENTRIES);
       consoleStore.set(tabId, store);
@@ -28,9 +37,8 @@ function ensureListener() {
 
     if (method === "Runtime.exceptionThrown") {
       const detail = params.exceptionDetails;
-      const text = detail.text ||
-        (detail.exception?.description) ||
-        "Uncaught exception";
+      // detail.text is only "Uncaught"; the message is in the exception itself
+      const text = detail.exception?.description?.split("\n")[0] || detail.text || "Uncaught exception";
       store.push({ type: "error", text, timestamp: params.timestamp });
       if (store.length > MAX_ENTRIES) store.splice(0, store.length - MAX_ENTRIES);
       consoleStore.set(tabId, store);
@@ -79,6 +87,10 @@ export class ConsoleTool {
     let entries = consoleStore.get(tabId) || [];
 
     const filter = args.filter || "all";
+    if (args.type === "warn") args.type = "warning";
+    if (!capturingTabs.has(tabId) && entries.length === 0) {
+      return { total: 0, entries: [], note: 'Capture is off. Call console(cmd: "start") first.' };
+    }
     if (filter === "errors" || args.type === "error") {
       entries = entries.filter((e) => e.type === "error");
     } else if (args.type) {

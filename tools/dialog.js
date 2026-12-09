@@ -1,36 +1,6 @@
-import { attach, sendCommand, getActiveTabId } from "../lib/cdp.js";
+import { attach, sendCommand } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
-
-const autoHandlers = new Map(); 
-
-let listenerAdded = false;
-const pendingDialogs = new Map(); 
-
-function ensureListener() {
-  if (listenerAdded) return;
-  listenerAdded = true;
-
-  chrome.debugger.onEvent.addListener((source, method, params) => {
-    const tabId = source.tabId;
-    if (method === "Page.javascriptDialogOpening") {
-      pendingDialogs.set(tabId, {
-        type: params.type,
-        message: params.message,
-        defaultPrompt: params.defaultPrompt || "",
-      });
-
-      
-
-      const handler = autoHandlers.get(tabId);
-      if (handler) {
-        sendCommand("Page.handleJavaScriptDialog", {
-          accept: handler.accept,
-          promptText: handler.promptText || params.defaultPrompt || "",
-        }).catch(() => {});
-      }
-    }
-  });
-}
+import { getDialog, clearDialog, setAutoDialog } from "../lib/dialogs.js";
 
 export class DialogTool {
   name = "dialog";
@@ -39,58 +9,28 @@ export class DialogTool {
     const cmd = args.cmd || "list";
     const tab = await getActiveTab();
     await attach(tab.id);
-    ensureListener();
-
-    
-
-    await sendCommand("Page.enable");
 
     switch (cmd) {
-      case "list": return this.list();
-      case "handle": return this.handle(args);
-      case "auto": return this.setAutoHandler(args);
-      default: throw new Error(`dialog: unknown cmd "${cmd}". Use: list, handle, auto`);
+      case "list": {
+        const dialog = getDialog(tab.id);
+        return dialog ? { hasDialog: true, ...dialog } : { hasDialog: false };
+      }
+      case "handle": {
+        const accept = args.accept ?? true;
+        await sendCommand("Page.handleJavaScriptDialog", { accept, promptText: args.promptText || "" });
+        clearDialog(tab.id);
+        return { success: true, accepted: accept };
+      }
+      case "auto": {
+        const accept = args.accept ?? true;
+        setAutoDialog(tab.id, args.disable ? null : { accept, promptText: args.promptText || "" });
+        if (chrome.debugger.isEmulated) {
+          await sendCommand("OpenWeb.autoDialog", { enabled: !args.disable, accept, promptText: args.promptText || "" });
+        }
+        return args.disable ? { success: true, autoHandle: false } : { success: true, autoHandle: true, accept };
+      }
+      default:
+        throw new Error(`dialog: unknown cmd "${cmd}". Use: list, handle, auto`);
     }
-  }
-
-  list() {
-    const tabId = getActiveTabId();
-    const dialog = pendingDialogs.get(tabId);
-    if (!dialog) {
-      return { hasDialog: false };
-    }
-    return { hasDialog: true, ...dialog };
-  }
-
-  async handle(args) {
-    const accept = args.accept != null ? args.accept : true;
-    const promptText = args.promptText || "";
-
-    await sendCommand("Page.handleJavaScriptDialog", {
-      accept,
-      promptText,
-    });
-
-    const tabId = getActiveTabId();
-    pendingDialogs.delete(tabId);
-
-    return { success: true, accepted: accept, promptText };
-  }
-
-  setAutoHandler(args) {
-    const tabId = getActiveTabId();
-    if (tabId === null) throw new Error("dialog: no active tab");
-
-    if (args.disable) {
-      autoHandlers.delete(tabId);
-      return { success: true, autoHandle: false };
-    }
-
-    autoHandlers.set(tabId, {
-      accept: args.accept != null ? args.accept : true,
-      promptText: args.promptText || "",
-    });
-
-    return { success: true, autoHandle: true, accept: args.accept ?? true };
   }
 }

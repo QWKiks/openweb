@@ -1,117 +1,89 @@
 import { attach, sendCommand } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
-import { resolveRef, isRef } from "../lib/snapshot-refs.js";
 
 export class FormFillTool {
   name = "form_fill";
 
   async execute(args) {
-    const formSelector = args.selector || "form";
     const fields = args.fields || {};
-    const submit = args.submit !== false;
     const tab = await getActiveTab();
     await attach(tab.id);
 
     const result = await sendCommand("Runtime.evaluate", {
-      expression: `(async () => {
-        const form = document.querySelector(${JSON.stringify(formSelector)});
-        if (!form) return { error: 'Form not found: ${formSelector}' };
-
-        const results = [];
-        const fields = ${JSON.stringify(fields)};
-
-        for (const [name, value] of Object.entries(fields)) {
-          // Try various ways to find the field
-          let field = form.querySelector('[name="' + name + '"]')
-            || form.querySelector('[id="' + name + '"]')
-            || form.querySelector('[aria-label="' + name + '"]')
-            || form.querySelector('[placeholder="' + name + '"]');
-
-          if (!field) {
-            // Try label-based lookup
-            const label = form.querySelector('label');
-            if (label) {
-              const forAttr = label.getAttribute('for');
-              if (forAttr) field = form.querySelector('#' + forAttr);
-              if (!field) {
-                // Check if label wraps the input
-                field = label.querySelector('input, select, textarea');
-              }
-            }
-          }
-
-          if (!field) {
-            results.push({ field: name, error: 'Field not found', value });
-            continue;
-          }
-
-          const tag = field.tagName.toLowerCase();
-          const type = (field.getAttribute('type') || 'text').toLowerCase();
-
-          try {
-            if (tag === 'select') {
-              field.value = value;
-              field.dispatchEvent(new Event('change', { bubbles: true }));
-              results.push({ field: name, action: 'select', value });
-            } else if (type === 'checkbox') {
-              const shouldCheck = value === true || value === 'true' || value === '1' || value === 'yes';
-              if (field.checked !== shouldCheck) {
-                field.click();
-              }
-              results.push({ field: name, action: 'checkbox', checked: shouldCheck });
-            } else if (type === 'radio') {
-              const radio = form.querySelector('input[type="radio"][name="' + field.name + '"][value="' + value + '"]');
-              if (radio) {
-                radio.click();
-                results.push({ field: name, action: 'radio', value });
-              } else {
-                results.push({ field: name, error: 'Radio option not found: ' + value });
-              }
-            } else if (type === 'file') {
-              results.push({ field: name, action: 'file', note: 'Use upload() tool for file selection', value });
-            } else if (type === 'date' || type === 'datetime-local') {
-              field.value = value;
-              field.dispatchEvent(new Event('input', { bubbles: true }));
-              field.dispatchEvent(new Event('change', { bubbles: true }));
-              results.push({ field: name, action: 'date', value });
-            } else {
-              // text, email, password, textarea, number, tel, url, search
-              field.value = value;
-              field.dispatchEvent(new Event('input', { bubbles: true }));
-              field.dispatchEvent(new Event('change', { bubbles: true }));
-              results.push({ field: name, action: 'fill', value });
-            }
-          } catch (e) {
-            results.push({ field: name, error: e.message, value });
-          }
-        }
-
-        if (${submit}) {
-          const submitBtn = form.querySelector('input[type="submit"], button[type="submit"], button:not([type])');
-          if (submitBtn) {
-            submitBtn.click();
-            results.push({ action: 'submit' });
-          }
-        }
-
-        return results;
-      })()`,
+      expression: `(${fillForm})(${JSON.stringify(args.selector || null)}, ${JSON.stringify(fields)}, ${args.submit !== false})`,
       returnByValue: true,
-      awaitPromise: true,
     });
-
     if (result.exceptionDetails) throw new Error(`form_fill: ${result.exceptionDetails.text}`);
-    const val = result.result.value;
-
-    const errors = val.filter(r => r.error);
-    const success = val.filter(r => !r.error);
-
-    return {
-      filled: success.length,
-      errors: errors.length,
-      total: val.length,
-      details: val,
-      submitAttempted: submit,
-    };
+    const value = result.result.value;
+    if (value.error) throw new Error(`form_fill: ${value.error}`);
+    return value;
   }
+}
+
+// runs in the page
+function fillForm(selector, fields, submit) {
+  const norm = (s) => (s || "").replace(/\s+/g, " ").replace(/[*:]\s*$/, "").trim().toLowerCase();
+  const controls = (root) => [...root.querySelectorAll("input, select, textarea")].filter((c) => !["hidden", "submit", "button", "reset", "image"].includes(c.type));
+
+  // exact name/id/label first, then a label that merely starts with the wanted text
+  const find = (root, name) => {
+    const wanted = norm(name);
+    const all = controls(root);
+    const labels = (c) => [...(c.labels || [])].map((l) => norm(l.textContent));
+    return all.find((c) => c.name === name || c.id === name)
+      || all.find((c) => [c.getAttribute("aria-label"), c.getAttribute("placeholder"), c.name, c.id].some((v) => norm(v) === wanted))
+      || all.find((c) => labels(c).includes(wanted))
+      || all.find((c) => labels(c).some((l) => l.startsWith(wanted)));
+  };
+
+  let form;
+  if (selector) {
+    form = document.querySelector(selector);
+    if (!form) return { error: "form not found: " + selector };
+  } else {
+    // the form that knows most of the fields; the whole page if there is no <form>
+    const score = (f) => Object.keys(fields).filter((n) => find(f, n)).length;
+    form = [...document.forms].sort((a, b) => score(b) - score(a))[0] || document.body;
+  }
+
+  const filled = [];
+  const failed = [];
+  const emit = (el) => ["input", "change"].forEach((t) => el.dispatchEvent(new Event(t, { bubbles: true })));
+
+  for (const [name, value] of Object.entries(fields)) {
+    const el = find(form, name);
+    if (!el) { failed.push({ field: name, error: "field not found" }); continue; }
+    const wanted = String(value);
+    if (el.tagName === "SELECT") {
+      const option = [...el.options].find((o) => o.value === wanted || norm(o.textContent) === norm(wanted));
+      if (!option) { failed.push({ field: name, error: "no such option" }); continue; }
+      el.value = option.value;
+      emit(el);
+    } else if (el.type === "checkbox") {
+      const on = !["false", "0", "no", "off", ""].includes(wanted.toLowerCase());
+      if (el.checked !== on) el.click();
+    } else if (el.type === "radio") {
+      const radio = [...form.querySelectorAll('input[type="radio"]')].find((r) =>
+        r.name === el.name && (r.value === wanted || [...(r.labels || [])].some((l) => norm(l.textContent) === norm(wanted))));
+      if (!radio) { failed.push({ field: name, error: "no such radio option" }); continue; }
+      radio.click();
+    } else if (el.type === "file") {
+      failed.push({ field: name, error: "file input: use upload()" });
+      continue;
+    } else {
+      const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value").set.call(el, wanted);
+      emit(el);
+      if (wanted && !el.value) { failed.push({ field: name, error: "value rejected by the field" }); continue; }
+    }
+    filled.push(name);
+  }
+
+  // a partly filled form is never submitted
+  let submitted = false;
+  if (submit && !failed.length) {
+    const button = form.querySelector('input[type="submit"], button[type="submit"], button:not([type])');
+    if (button) { setTimeout(() => button.click(), 0); submitted = true; }
+  }
+  return { filled, failed, submitted };
 }

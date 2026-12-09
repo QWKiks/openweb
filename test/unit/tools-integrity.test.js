@@ -10,14 +10,14 @@ const CORE_TOOLS = [
   "navigate", "navigate_smart", "snapshot", "screenshot", "click", "fill",
   "send_keys", "evaluate", "list_tabs", "close_tab", "network",
   "hover", "select", "get_text", "get_markdown", "get_element_bounds",
-  "humanize", "state", "console", "dialog", "emulate",
+  "state", "console", "dialog", "emulate",
   "scroll", "wait", "save_as_pdf", "upload", "find_tab",
-  "discover_tools", "shutdown", "daemon_status",
+  "discover_tools", "daemon_status",
 ];
 
 const COMPOSITE_TOOL_NAMES = [
-  "smart_fill", "login_flow", "scrape_table", "multi_tab_extract",
-  "form_wizard", "search_extract", "auth_and_extract",
+  "smart_fill", "login_flow", "multi_tab_extract",
+  "form_wizard", "search_extract", 
 ];
 
 describe("Tool Definitions — Schema Validity", () => {
@@ -60,7 +60,7 @@ describe("Tool Definitions — Naming Convention", () => {
 
 describe("Tool Definitions — Description Quality", () => {
   it("every description should start with a verb", () => {
-    const verbStarts = /^(Navigate|Snapshot|Click|Fill|Send|Evaluate|List|Close|Network|Hover|Select|Get|Humanize|State|Console|Dialog|Emulate|Scroll|Wait|Save|Upload|Find|Discover|Shutdown|Check|Take|Extract|Open|Run|Intercept|Monitor|Export|Watch|Parse|Clone|Test|Auto|Login|Search|Browse|Configure|Set|Create|Capture|Manage|Solve|Translate|Record|Locate|Identify|Enhance|Handle|Drag|Transcribe|Analyze|Observe|Expert|Detect|Dismiss|Gracefully|Multi)/i;
+    const verbStarts = /^(Navigate|Snapshot|Click|Fill|Send|Evaluate|List|Close|Network|Hover|Select|Get|Humanize|State|Console|Dialog|Emulate|Scroll|Wait|Save|Upload|Find|Discover|Shutdown|Check|Take|Extract|Open|Run|Intercept|Monitor|Export|Watch|Parse|Clone|Test|Auto|Login|Search|Browse|Configure|Set|Create|Capture|Manage|Solve|Translate|Record|Locate|Identify|Enhance|Handle|Drag|Transcribe|Analyze|Observe|Expert|Detect|Dismiss|Gracefully|Multi|Read|Press|Choose|Move|Go|Put|Type)/i;
     for (const tool of ALL_TOOLS) {
       assert.match(tool.description, verbStarts, `"${tool.name}" description should start with a verb`);
     }
@@ -92,7 +92,7 @@ describe("Tool Definitions — Input Schema Completeness", () => {
   });
 
   it("navigation tools should have url param", () => {
-    const navTools = ["navigate", "navigate_smart", "smart_fill", "login_flow", "scrape_table"];
+    const navTools = ["navigate", "navigate_smart", "smart_fill", "login_flow"];
     for (const name of navTools) {
       const tool = ALL_TOOLS.find(t => t.name === name);
       assert.ok(tool, `Tool ${name} not found`);
@@ -128,12 +128,6 @@ describe("Tool Definitions — Composite Tools", () => {
     assert.ok(tool.inputSchema.properties.password);
   });
 
-  it("scrape_table should have url param", () => {
-    const tool = COMPOSITE_TOOLS.find(t => t.name === "scrape_table");
-    assert.ok(tool);
-    assert.ok(tool.inputSchema.properties.url);
-  });
-
   it("multi_tab_extract should have urls param as array", () => {
     const tool = COMPOSITE_TOOLS.find(t => t.name === "multi_tab_extract");
     assert.ok(tool);
@@ -154,33 +148,6 @@ describe("Tool Definitions — Composite Tools", () => {
     assert.ok(tool.inputSchema.properties.url);
     assert.ok(tool.inputSchema.properties.query);
   });
-
-  it("auth_and_extract should have all required params", () => {
-    const tool = COMPOSITE_TOOLS.find(t => t.name === "auth_and_extract");
-    assert.ok(tool);
-    assert.ok(tool.inputSchema.properties.loginUrl);
-    assert.ok(tool.inputSchema.properties.username);
-    assert.ok(tool.inputSchema.properties.password);
-    assert.ok(tool.inputSchema.properties.targetUrl);
-  });
-});
-
-describe("New Tools — shutdown", () => {
-  it("should be defined", () => {
-    const tool = ALL_TOOLS.find(t => t.name === "shutdown");
-    assert.ok(tool, "shutdown tool not found");
-  });
-
-  it("should have optional reason param", () => {
-    const tool = ALL_TOOLS.find(t => t.name === "shutdown");
-    assert.ok(tool.inputSchema.properties.reason);
-    assert.equal(tool.inputSchema.properties.reason.type, "string");
-  });
-
-  it("should not be destructive", () => {
-    const tool = ALL_TOOLS.find(t => t.name === "shutdown");
-    assert.ok(!tool.description.toLowerCase().includes("destructive"));
-  });
 });
 
 describe("New Tools — daemon_status", () => {
@@ -197,36 +164,6 @@ describe("New Tools — daemon_status", () => {
   it("should be readOnly", () => {
     const tool = ALL_TOOLS.find(t => t.name === "daemon_status");
     assert.ok(tool);
-  });
-});
-
-describe("Snapshot Tool — Adaptive Depth", () => {
-  function detectAdaptiveDepth(url) {
-    if (!url) return 8;
-    const simplePatterns = [/\/login/i, /\/signin/i, /\/signup/i, /\/register/i, /\.html$/];
-    const complexPatterns = [/\/dashboard/i, /\/admin/i, /\/app/i, /\.tsx?$/, /\.jsx?$/];
-    if (simplePatterns.some(p => p.test(url))) return 4;
-    if (complexPatterns.some(p => p.test(url))) return 10;
-    return 8;
-  }
-
-  it("should return 4 for login pages", () => {
-    assert.equal(detectAdaptiveDepth("https://example.com/login"), 4);
-    assert.equal(detectAdaptiveDepth("https://example.com/user/signin"), 4);
-    assert.equal(detectAdaptiveDepth("https://example.com/auth/signup"), 4);
-    assert.equal(detectAdaptiveDepth("https://example.com/register"), 4);
-  });
-
-  it("should return 10 for complex pages", () => {
-    assert.equal(detectAdaptiveDepth("https://example.com/dashboard"), 10);
-    assert.equal(detectAdaptiveDepth("https://example.com/admin/users"), 10);
-    assert.equal(detectAdaptiveDepth("https://example.com/app/settings"), 10);
-  });
-
-  it("should return 8 for default pages", () => {
-    assert.equal(detectAdaptiveDepth("https://example.com"), 8);
-    assert.equal(detectAdaptiveDepth("https://example.com/about"), 8);
-    assert.equal(detectAdaptiveDepth("https://example.com/contact"), 8);
   });
 });
 
@@ -364,12 +301,12 @@ describe("Connection Limit", () => {
 describe("Tool Annotations — Consistency", () => {
   const READ_ONLY = new Set([
     "snapshot", "screenshot", "get_markdown", "get_text", "get_element_bounds",
-    "list_tabs", "find_by_text", "find_tab", "wait", "wait_stale",
-    "history", "audit", "security_scan", "coverage",
+    "list_tabs", "find_by_text", "find_tab", "wait", 
+    "history", "audit", "security_scan", 
     "shadow_dom", "iframe_list", "dom_mutations", "service_worker",
-    "swagger_parser", "color_palette", "bookmark", "extension",
+    "swagger_parser", 
     "console", "design_clone", "responsive_test", "discover_tools",
-    "extract_page", "daemon_status",
+    "daemon_status",
   ]);
 
   const DESTRUCTIVE = new Set(["close_tab", "dismiss_overlay"]);

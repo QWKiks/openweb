@@ -9,6 +9,7 @@
                                                     
    
 
+import { readToken } from "../../src/auth.js";
 import WebSocket from "ws";
 
 const DAEMON_URL = "ws://127.0.0.1:10086/ws";
@@ -42,7 +43,7 @@ function connectController() {
     const timeout = setTimeout(() => reject(new Error("connect timeout")), 5000);
 
     ws.on("open", () => {
-      ws.send(JSON.stringify({ type: "register" }));
+      ws.send(JSON.stringify({ type: "register", token: readToken() }));
     });
 
     ws.on("message", (raw, isBinary) => {
@@ -164,31 +165,17 @@ async function main() {
   
 
   try {
-    log("info", "Testing humanize (Emulated mouse cursor Bezier curve movement)...");
-    const moveResult = await callTool("humanize", {
-      cmd: "mouse_move",
-      selector: "#btn-submit-form",
-      click: false,
-      steps: 10
-    });
-    
-    if (moveResult.success) {
-      pass(`humanize mouse_move ended successfully at X=${moveResult.endX}, Y=${moveResult.endY}.`);
-    } else {
-      fail("humanize mouse_move", "Returned failure status");
-    }
-
-    log("info", "Testing humanize (Natural keystroke typist)...");
-    const typeResult = await callTool("humanize", {
-      cmd: "type",
+    log("info", "Testing send_keys (per-character typing into a field)...");
+    const typeResult = await callTool("send_keys", {
       selector: "#agent-name",
       text: "Elite Typist",
-      delayMin: 15,
-      delayMax: 40
+      perChar: true,
+      clear: true,
+      delay: 20
     });
 
     if (typeResult.success && typeResult.length === 12) {
-      pass(`humanize type completed successfully typing ${typeResult.length} characters.`);
+      pass(`send_keys typed typing ${typeResult.length} characters.`);
       
       
 
@@ -198,15 +185,15 @@ async function main() {
       const val = getValResult.result?.value || getValResult;
       
       if (val === "Elite Typist") {
-        pass("Input field contains exact humanized typed value!");
+        pass("Input field contains the exact typed value!");
       } else {
         fail("Typed value verification", `Expected 'Elite Typist', got: '${val}'`);
       }
     } else {
-      fail("humanize type check", "Returned failure status or unexpected length");
+      fail("send_keys type check", "Returned failure status or unexpected length");
     }
   } catch (e) {
-    fail("humanize tool execution", e.message);
+    fail("send_keys execution", e.message);
   }
 
   
@@ -226,7 +213,7 @@ async function main() {
 
     
 
-    const saveResult = await callTool("session_manager", { cmd: "save" });
+    const saveResult = await callTool("session_manager", { cmd: "save", includeData: true });
     
     if (saveResult.success && saveResult.session) {
       pass("session_manager save completed successfully.");

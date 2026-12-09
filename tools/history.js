@@ -1,4 +1,4 @@
-import { attach, sendCommand } from "../lib/cdp.js";
+import { attach, sendCommand, getActiveTabId } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
 
 export class HistoryTool {
@@ -20,25 +20,20 @@ export class HistoryTool {
   }
 
   async goBack() {
-    await sendCommand("Runtime.evaluate", {
-      expression: "window.history.back()",
-      returnByValue: true,
-      awaitPromise: false,
-    });
-    
-
-    await new Promise((r) => setTimeout(r, 500));
-    return { success: true, action: "back" };
+    return this.step(-1, "back");
   }
 
   async goForward() {
-    await sendCommand("Runtime.evaluate", {
-      expression: "window.history.forward()",
-      returnByValue: true,
-      awaitPromise: false,
-    });
+    return this.step(1, "forward");
+  }
+
+  async step(offset, action) {
+    const { currentIndex, entries } = await sendCommand("Page.getNavigationHistory");
+    const entry = entries[currentIndex + offset];
+    if (!entry) throw new Error(`history: there is no page to go ${action} to`);
+    await sendCommand("Page.navigateToHistoryEntry", { entryId: entry.id });
     await new Promise((r) => setTimeout(r, 500));
-    return { success: true, action: "forward" };
+    return { success: true, url: (await chrome.tabs.get(getActiveTabId()))?.url || entry.url };
   }
 
   async refresh(args) {

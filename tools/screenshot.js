@@ -14,74 +14,40 @@ export class ScreenshotTool {
     const selector = typeof args.selector === "string" ? args.selector : "";
     const lowRes = args.lowRes !== false;
 
-    const cropX = Number(args.x);
-    const cropY = Number(args.y);
-    const cropW = Number(args.width);
-    const cropH = Number(args.height);
-    const hasCoordsCrop = !isNaN(cropX) && !isNaN(cropY) && !isNaN(cropW) && !isNaN(cropH) && cropW > 0 && cropH > 0;
-
     const options = { format };
-
     if (quality !== undefined) options.quality = quality;
 
-    if (selector) {
+    const ratio = (await sendCommand("Runtime.evaluate", { expression: "devicePixelRatio", returnByValue: true })).result?.value || 1;
+    // scale so that the image is at most 800 px wide, also on high-density screens
+    const fit = (width) => (lowRes ? Math.min(1, 800 / (width * ratio)) : 1);
+
+    const crop = { x: Number(args.x), y: Number(args.y), width: Number(args.width), height: Number(args.height) };
+    const hasCrop = Object.values(crop).every(Number.isFinite) && crop.width > 0 && crop.height > 0;
+
+    if (hasCrop && !selector) {
+      options.clip = { ...crop, scale: 1 };
+    } else if (selector) {
       const objectId = isRef(selector)
         ? await this.objectIdFromRef(selector)
         : await this.objectIdFromSelector(selector);
-
-      
-
-      await sendCommand("Runtime.callFunctionOn", {
+      const measured = await sendCommand("Runtime.callFunctionOn", {
         objectId,
-        functionDeclaration: `function() { this.scrollIntoView({ block: 'center', inline: 'center' }); }`,
+        functionDeclaration: `function() {
+          this.scrollIntoView({ block: 'center', inline: 'center' });
+          const r = this.getBoundingClientRect();
+          return { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height };
+        }`,
+        returnByValue: true,
       });
-
-      
-
-      let boxModel;
-      try {
-        boxModel = await sendCommand("DOM.getBoxModel", { objectId });
-      } catch (err) {
-        throw new Error(
-          `screenshot: element has no layout box (display:none / detached / zero-size). (CDP: ${err.message})`
-        );
-      }
-
-      const border = boxModel.model?.border;
-      if (!border || border.length < 8) {
+      const box = measured.result?.value;
+      if (!box || box.width <= 0 || box.height <= 0) {
         throw new Error("screenshot: element has no layout box (display:none / detached / zero-size).");
       }
-
-      const xs = [border[0], border[2], border[4], border[6]];
-      const ys = [border[1], border[3], border[5], border[7]];
-      const x = Math.min(...xs);
-      const y = Math.min(...ys);
-      const width = Math.max(...xs) - x;
-      const height = Math.max(...ys) - y;
-
-      if (width <= 0 || height <= 0) {
-        throw new Error(`screenshot: element has zero-size box (width=${width}, height=${height}).`);
-      }
-
-      options.clip = { x, y, width, height, scale: 1 };
-    } else if (hasCoordsCrop) {
-      options.clip = { x: cropX, y: cropY, width: cropW, height: cropH, scale: 1 };
-    } else if (lowRes) {
-      
-
-      try {
-        const layout = await sendCommand("Page.getLayoutMetrics");
-        const viewW = layout.cssVisualViewport?.clientWidth || 1280;
-        const viewH = layout.cssVisualViewport?.clientHeight || 720;
-        if (viewW > 800) {
-          const scale = 800 / viewW;
-          options.clip = { x: 0, y: 0, width: viewW, height: viewH, scale };
-        }
-      } catch (err) {
-        
-
-        console.warn(`[Screenshot Scale] Failed to get layout metrics: ${err.message}. Capturing full resolution.`);
-      }
+      options.clip = { ...box, scale: fit(box.width) };
+      options.captureBeyondViewport = true;
+    } else {
+      const view = (await sendCommand("Page.getLayoutMetrics")).cssVisualViewport;
+      options.clip = { x: view.pageX, y: view.pageY, width: view.clientWidth, height: view.clientHeight, scale: fit(view.clientWidth) };
     }
 
     const result = await sendCommand("Page.captureScreenshot", options);

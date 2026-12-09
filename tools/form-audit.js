@@ -37,7 +37,7 @@ export class FormAuditTool {
             name: form.name || null,
             fieldCount: inputs.length,
             hasCsrf: !!csrfToken,
-            csrfTokenPreview: csrfToken ? csrfToken.slice(0, 20) + '...' : null,
+            csrfTokenLength: csrfToken ? csrfToken.length : null,
             fields: fields.slice(0, 20),
           });
         }

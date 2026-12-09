@@ -6,96 +6,85 @@ export class DragDropTool {
   name = "drag_drop";
 
   async execute(args) {
-    const sourceSelector = args.source;
-    const targetSelector = args.target;
-    if (!sourceSelector) throw new Error("drag_drop: source is required (CSS selector or @e ref)");
-    if (!targetSelector) throw new Error("drag_drop: target is required (CSS selector or @e ref)");
+    const { source, target } = args;
+    if (!source) throw new Error("drag_drop: source is required (CSS selector or @e ref)");
+    if (!target) throw new Error("drag_drop: target is required (CSS selector or @e ref)");
 
     const tab = await getActiveTab();
     await attach(tab.id);
 
-    const sourcePos = await this.getElementCenter(sourceSelector);
-    const targetPos = await this.getElementCenter(targetSelector);
+    const from = await this.resolve(source);
+    const to = await this.resolve(target);
 
-    
-
-    await sendCommand("Input.dispatchMouseEvent", {
-      type: "mousePressed",
-      x: sourcePos.x,
-      y: sourcePos.y,
-      button: "left",
-      clickCount: 1,
+    // scroll first, measure afterwards: scrolling to one element moves the other
+    const result = await sendCommand("Runtime.callFunctionOn", {
+      objectId: from,
+      functionDeclaration: `${dragInPage}`,
+      arguments: [{ objectId: to }],
+      returnByValue: true,
     });
+    if (result.exceptionDetails) throw new Error(`drag_drop: ${result.exceptionDetails.text}`);
+    const plan = result.result.value;
+    if (plan.error) throw new Error(`drag_drop: ${plan.error}`);
+    if (plan.html5) return { success: plan.accepted, mode: "html5", ...(plan.accepted ? {} : { reason: "target does not accept drops" }) };
 
-    
+    await this.mouseDrag(plan.from, plan.to);
+    return { success: true, from: plan.from, to: plan.to };
+  }
 
-    const steps = 5;
+  async resolve(selector) {
+    if (isRef(selector)) {
+      const node = resolveRef(selector);
+      if (!node) throw new Error(`drag_drop: unknown ref "${selector}". Run snapshot first.`);
+      const { object } = await sendCommand("DOM.resolveNode", { backendNodeId: node.backendDOMNodeId });
+      if (!object?.objectId) throw new Error(`drag_drop: could not resolve ref "${selector}"`);
+      return object.objectId;
+    }
+    const found = await sendCommand("Runtime.evaluate", { expression: `document.querySelector(${JSON.stringify(selector)})` });
+    if (!found.result?.objectId) throw new Error(`drag_drop: element not found: ${selector}`);
+    return found.result.objectId;
+  }
+
+  async mouseDrag(from, to) {
+    await sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: from.x, y: from.y });
+    await sendCommand("Input.dispatchMouseEvent", { type: "mousePressed", x: from.x, y: from.y, button: "left", buttons: 1, clickCount: 1 });
+    const steps = 8;
     for (let i = 1; i <= steps; i++) {
       const t = i / steps;
-      const x = sourcePos.x + (targetPos.x - sourcePos.x) * t;
-      const y = sourcePos.y + (targetPos.y - sourcePos.y) * t;
       await sendCommand("Input.dispatchMouseEvent", {
-        type: "mouseMoved",
-        x,
-        y,
+        type: "mouseMoved", x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, button: "left", buttons: 1,
       });
       await new Promise((r) => setTimeout(r, 20));
     }
+    await sendCommand("Input.dispatchMouseEvent", { type: "mouseReleased", x: to.x, y: to.y, button: "left", buttons: 0, clickCount: 1 });
+  }
+}
 
-    await sendCommand("Input.dispatchMouseEvent", {
-      type: "mouseReleased",
-      x: targetPos.x,
-      y: targetPos.y,
-      button: "left",
-      clickCount: 1,
-    });
+// runs in the page, "this" is the source element
+function dragInPage(target) {
+  target.scrollIntoView({ block: "nearest", inline: "nearest" });
+  this.scrollIntoView({ block: "nearest", inline: "nearest" });
 
-    return {
-      success: true,
-      from: { x: sourcePos.x, y: sourcePos.y },
-      to: { x: targetPos.x, y: targetPos.y },
-    };
+  // HTML5 drag and drop ignores debugger mouse input, so its events are fired directly
+  const draggable = this.closest('[draggable="true"]');
+  if (draggable) {
+    const dataTransfer = new DataTransfer();
+    const fire = (el, type) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }));
+    fire(draggable, "dragstart");
+    fire(target, "dragenter");
+    const accepted = !fire(target, "dragover");
+    if (accepted) fire(target, "drop");
+    fire(draggable, "dragend");
+    return { html5: true, accepted };
   }
 
-  async getElementCenter(selector) {
-    if (isRef(selector)) {
-      const nodeInfo = resolveRef(selector);
-      if (!nodeInfo) throw new Error(`drag_drop: unknown ref "${selector}". Run snapshot first.`);
-
-      const { object } = await sendCommand("DOM.resolveNode", {
-        backendNodeId: nodeInfo.backendDOMNodeId,
-      });
-      if (!object?.objectId) throw new Error(`drag_drop: could not resolve ref "${selector}"`);
-
-      await sendCommand("Runtime.callFunctionOn", {
-        objectId: object.objectId,
-        functionDeclaration: `function() { this.scrollIntoView({ block: 'center' }); }`,
-      });
-
-      const boxModel = await sendCommand("DOM.getBoxModel", { objectId: object.objectId });
-      try { await sendCommand("Runtime.releaseObject", { objectId: object.objectId }); } catch {}
-      const border = boxModel.model?.border;
-      if (!border || border.length < 8) throw new Error("drag_drop: source element has no layout box");
-
-      return {
-        x: (border[0] + border[2] + border[4] + border[6]) / 4,
-        y: (border[1] + border[3] + border[5] + border[7]) / 4,
-      };
-    }
-
-    const result = await sendCommand("Runtime.evaluate", {
-      expression: `(() => {
-        const el = document.querySelector(${JSON.stringify(selector)});
-        if (!el) return { error: 'element not found: ${selector}' };
-        el.scrollIntoView({ block: 'center' });
-        const rect = el.getBoundingClientRect();
-        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      })()`,
-      returnByValue: true,
-    });
-
-    const val = result.result.value;
-    if (val?.error) throw new Error(val.error);
-    return val;
-  }
+  const centre = (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  };
+  const from = centre(this);
+  const to = centre(target);
+  const inside = (p) => p.x >= 0 && p.y >= 0 && p.x < innerWidth && p.y < innerHeight;
+  if (!inside(from) || !inside(to)) return { error: "source and target do not fit on one screen; scroll or enlarge the viewport" };
+  return { from, to };
 }

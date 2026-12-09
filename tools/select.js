@@ -44,7 +44,7 @@ export class SelectTool {
     const result = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
         const el = document.querySelector(${JSON.stringify(selector)});
-        if (!el) return { error: 'element not found: ${selector}' };
+        if (!el) return { error: ${JSON.stringify("element not found: " + selector)} };
         if (el.tagName !== 'SELECT') return { error: 'element is not a <select> (tag: ' + el.tagName + ')' };
         return { found: true };
       })()`,
@@ -68,35 +68,26 @@ export class SelectTool {
   }
 
   async doSelect(objectId, value) {
-    const jsonValue = JSON.stringify(value);
-    const isIndex = typeof value === "number";
-
     const result = await sendCommand("Runtime.callFunctionOn", {
       objectId,
-      functionDeclaration: `function() {
-        const __val = ${jsonValue};
-        const __isIndex = ${isIndex};
-        if (__isIndex) {
-          this.selectedIndex = __val;
-        } else {
-          // Try matching by value first, then by text content
-          for (let i = 0; i < this.options.length; i++) {
-            if (this.options[i].value === __val || this.options[i].textContent.trim() === __val) {
-              this.selectedIndex = i;
-              break;
-            }
-          }
-        }
-        const __nativeSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
-        if (__nativeSetter) __nativeSetter.call(this, this.value);
+      functionDeclaration: `function(wanted) {
+        const options = Array.from(this.options);
+        const text = (o) => o.textContent.trim();
+        let i = options.findIndex((o) => o.value === wanted);
+        if (i < 0) i = options.findIndex((o) => text(o) === wanted);
+        if (i < 0) i = options.findIndex((o) => text(o).toLowerCase() === wanted.toLowerCase());
+        if (i < 0 && /^[0-9]+$/.test(wanted) && Number(wanted) < options.length) i = Number(wanted);
+        if (i < 0) return { error: 'select: no option "' + wanted + '". Options: ' + options.slice(0, 30).map(text).join(', ') };
+        this.selectedIndex = i;
         this.dispatchEvent(new Event('input', { bubbles: true }));
         this.dispatchEvent(new Event('change', { bubbles: true }));
-        return { success: true, selectedIndex: this.selectedIndex, value: this.value };
+        return { success: true, selected: text(options[i]), value: this.value };
       }`,
+      arguments: [{ value: String(value) }],
       returnByValue: true,
     });
-
     if (result.exceptionDetails) throw new Error(`select: ${result.exceptionDetails.text}`);
+    if (result.result.value?.error) throw new Error(result.result.value.error);
     return result.result.value || { success: true };
   }
 }

@@ -40,6 +40,7 @@ export class ShadowDomTool {
       });
 
       if (result.exceptionDetails) throw new Error(`shadow_dom: ${result.exceptionDetails.text}`);
+      if (result.result?.value?.error) throw new Error(`shadow_dom: ${result.result.value.error}`);
       return result.result?.value || {};
     }
 
@@ -70,6 +71,7 @@ export class ShadowDomTool {
       });
 
       if (result.exceptionDetails) throw new Error(`shadow_dom: ${result.exceptionDetails.text}`);
+      if (result.result?.value?.error) throw new Error(`shadow_dom: ${result.result.value.error}`);
       return result.result?.value || {};
     }
 

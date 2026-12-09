@@ -16,7 +16,7 @@ export class GetMarkdownTool {
       const result = await sendCommand("Runtime.evaluate", {
         expression: `(() => {
           const tables = document.querySelectorAll(${JSON.stringify(selector)});
-          if (tables.length === 0) return { error: 'No tables found matching: ${selector}' };
+          if (tables.length === 0) return { error: ${JSON.stringify("No tables found matching: " + selector)} };
 
           const extracted = [];
           for (let ti = 0; ti < tables.length; ti++) {
@@ -221,6 +221,10 @@ export class GetMarkdownTool {
     
 
     if (value?.markdown) {
+      const maxLength = args.maxLength || 50000;
+      value.truncated = value.markdown.length > maxLength;
+      value.length = value.markdown.length;
+      value.markdown = value.markdown.slice(0, maxLength);
       value.estimatedTokens = Math.round(value.markdown.length / 4);
     }
     return value;

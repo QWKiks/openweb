@@ -53,7 +53,7 @@ export class HoverTool {
     const result = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
         const el = document.querySelector(${JSON.stringify(selector)});
-        if (!el) return { error: 'element not found: ${selector}' };
+        if (!el) return { error: ${JSON.stringify("element not found: " + selector)} };
         el.scrollIntoView({ block: 'center', inline: 'center' });
         const rect = el.getBoundingClientRect();
         return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, tag: el.tagName };
@@ -70,28 +70,8 @@ export class HoverTool {
     return { success: true, selector, x: value.x, y: value.y, tag: value.tag };
   }
 
+  // the real mouse event already fires mouseover/mouseenter; synthetic copies would fire them twice
   async dispatchMouseEvents(x, y) {
-    
-
-    await sendCommand("Input.dispatchMouseEvent", {
-      type: "mouseMoved",
-      x,
-      y,
-    });
-
-    
-
-    await sendCommand("Runtime.evaluate", {
-      expression: `(() => {
-        const el = document.elementFromPoint(${x}, ${y});
-        if (!el) return;
-        const overEvt = new MouseEvent('mouseover', { bubbles: true, cancelable: true, clientX: ${x}, clientY: ${y} });
-        const enterEvt = new MouseEvent('mouseenter', { bubbles: false, cancelable: true, clientX: ${x}, clientY: ${y} });
-        el.dispatchEvent(overEvt);
-        el.dispatchEvent(enterEvt);
-      })()`,
-      returnByValue: true,
-      awaitPromise: false,
-    });
+    await sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
   }
 }

@@ -16,18 +16,24 @@ export class SwaggerParserTool {
       awaitPromise: false,
     });
 
-    let swaggerUrl = urlResult.result?.value;
-    if (!swaggerUrl) {
-      
-
-      const base = new URL(tab.url).origin;
-      swaggerUrl = base + "/swagger/v1/swagger.json";
-    }
-
-    
+    const origin = new URL(tab.url).origin;
+    const candidates = [
+      urlResult.result?.value,
+      ...["/swagger/v1/swagger.json", "/openapi.json", "/swagger.json", "/v3/api-docs", "/v2/api-docs", "/api-docs"].map(p => origin + p),
+    ].filter(Boolean);
 
     const specResult = await sendCommand("Runtime.evaluate", {
-      expression: `fetch(${JSON.stringify(swaggerUrl)}).then(r => r.ok ? r.json() : { error: "HTTP " + r.status }).catch(e => ({ error: e.message }))`,
+      expression: `(async () => {
+        for (const url of ${JSON.stringify(candidates)}) {
+          try {
+            const response = await fetch(url);
+            if (!response.ok) continue;
+            const spec = await response.json();
+            if (spec.paths) return { url, spec };
+          } catch (e) { /* not a spec, try the next one */ }
+        }
+        return null;
+      })()`,
       returnByValue: true,
       awaitPromise: true,
     });
@@ -36,11 +42,9 @@ export class SwaggerParserTool {
       throw new Error("swagger_parser: " + specResult.exceptionDetails.text);
     }
 
-    const spec = specResult.result?.value;
-    if (spec?.error) return { error: spec.error, url: swaggerUrl };
-    if (!spec) return { error: "Could not fetch Swagger spec", url: swaggerUrl };
-
-    
+    const found = specResult.result?.value;
+    if (!found) throw new Error("swagger_parser: no OpenAPI spec found at " + candidates.join(", "));
+    const { spec, url: swaggerUrl } = found;
 
     const endpoints = [];
     const paths = spec.paths || {};

@@ -10,7 +10,7 @@ export class ListTabsTool {
       const allTabs = await chrome.tabs.query({});
       const tabs = await Promise.all(allTabs.map(async (tab) => {
         let groupTitle;
-        if (tab.groupId != null && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) {
+        if (chrome.tabGroups && tab.groupId >= 0) {
           try {
             groupTitle = (await chrome.tabGroups.get(tab.groupId)).title;
           } catch {}
@@ -31,7 +31,7 @@ export class ListTabsTool {
       try {
         const tab = await chrome.tabs.get(id);
         let groupTitle;
-        if (tab.groupId != null && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) {
+        if (chrome.tabGroups && tab.groupId >= 0) {
           try {
             groupTitle = (await chrome.tabGroups.get(tab.groupId)).title;
           } catch {}

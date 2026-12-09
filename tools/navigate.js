@@ -1,30 +1,13 @@
 import { attach, sendCommand } from "../lib/cdp.js";
-import { getActiveTab, setLastReferencedTab, addToTabGroup } from "../lib/tab-manager.js";
-import { getStealthScript, isStealthEnabled } from "../tools/stealth.js";
+import { getActiveTab, setLastReferencedTab, addToTabGroup, rememberOpenedTab } from "../lib/tab-manager.js";
+import { blockedUrlReason } from "../lib/url-guard.js";
 
 export class NavigateTool {
   name = "navigate";
 
-  BLOCKED_PROTOCOLS = ["file:", "chrome:", "edge:", "data:", "javascript:", "vbscript:"];
-  BLOCKED_HOSTS = ["169.254.169.254", "metadata.google.internal", "169.254.169.254.nip.io"];
-  RFC1918_REGEX = /^(10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|127\.)/;
-
   validateUrl(url) {
-    try {
-      const parsed = new URL(url);
-      if (this.BLOCKED_PROTOCOLS.includes(parsed.protocol)) {
-        return `navigate: protocol "${parsed.protocol}" is not allowed`;
-      }
-      if (this.BLOCKED_HOSTS.includes(parsed.hostname)) {
-        return `navigate: host "${parsed.hostname}" is not allowed`;
-      }
-      if (this.RFC1918_REGEX.test(parsed.hostname)) {
-        return `navigate: internal network addresses are not allowed`;
-      }
-      return null;
-    } catch {
-      return `navigate: invalid URL "${url}"`;
-    }
+    const reason = blockedUrlReason(url);
+    return reason ? `navigate: ${reason}` : null;
   }
 
   async execute(args) {
@@ -34,7 +17,7 @@ export class NavigateTool {
     const validationError = this.validateUrl(url);
     if (validationError) throw new Error(validationError);
 
-    const newTab = args.newTab === true; 
+    const newTab = args.newTab !== false;
 
     const session = args._session;
     const groupTitle = args.group_title;
@@ -45,12 +28,13 @@ export class NavigateTool {
     if (newTab) {
       tab = await chrome.tabs.create({ url, active: true });
       setLastReferencedTab(tab.id);
+      await rememberOpenedTab(tab.id);
       if (session) await addToTabGroup(tab.id, session, groupTitle);
       await attach(tab.id);
       try { await sendCommand("Page.enable"); } catch {}
-      await this.injectStealth();
       await this.waitForLoad(tab.id, waitUntil);
-      return { success: true, url, tabId: tab.id, suggestedNextTool: "snapshot" };
+      await this.assertLoaded(url);
+      return { success: true, url, tabId: tab.id };
     }
 
     tab = await getActiveTab();
@@ -62,56 +46,42 @@ export class NavigateTool {
       setLastReferencedTab(tab.id);
       await attach(tab.id);
       try { await sendCommand("Page.enable"); } catch {}
-      await this.injectStealth();
       await this.waitForLoad(tab.id, waitUntil);
-      return { success: true, url, tabId: tab.id, suggestedNextTool: "snapshot" };
+      await this.assertLoaded(url);
+      return { success: true, url, tabId: tab.id };
     }
 
     await attach(tab.id);
     setLastReferencedTab(tab.id);
     try { await sendCommand("Page.enable"); } catch {}
-    await this.injectStealth();
 
     const isSameUrl = tab.url === url || tab.url === url + "/";
+    // listen before navigating: until it starts, the tab still looks loaded
+    const loaded = this.waitForLoad(tab.id, waitUntil, { mayBeDone: false });
     let frameId;
 
     if (isSameUrl) {
       await sendCommand("Page.reload", { ignoreCache: true });
     } else {
       const result = await sendCommand("Page.navigate", { url });
-      frameId = result.frameId;
+      frameId = result?.frameId;
     }
 
-    await this.waitForLoad(tab.id, waitUntil);
-    return { success: true, url, tabId: tab.id, frameId, suggestedNextTool: "snapshot" };
+    await loaded;
+    await this.assertLoaded(url);
+    return { success: true, url, tabId: tab.id, frameId };
   }
 
-     
-                                                                         
-                          
-                              
-     
-  async injectStealth() {
-    if (!isStealthEnabled()) return;
-    const source = getStealthScript();
-    if (!source) return;
+  /** Chrome shows its own error page when a site cannot be reached. */
+  async assertLoaded(url) {
+    let frame;
     try {
-      await sendCommand("Page.addScriptToEvaluateOnNewDocument", {
-        source,
-        world: "MAIN",
-      });
-    } catch {
-      try { await sendCommand("Page.enable"); } catch {}
-      try {
-        await sendCommand("Page.addScriptToEvaluateOnNewDocument", {
-          source,
-          world: "MAIN",
-        });
-      } catch {}
-    }
+      frame = (await sendCommand("Page.getFrameTree"))?.frameTree?.frame;
+    } catch { return; }
+    if (frame?.unreachableUrl) throw new Error(`navigate: could not load ${url} (site unreachable)`);
   }
 
-  waitForLoad(tabId, waitUntil) {
+  waitForLoad(tabId, waitUntil, { mayBeDone = true } = {}) {
     return new Promise((resolve) => {
       const timeout = setTimeout(() => {
         cleanup();
@@ -153,12 +123,15 @@ export class NavigateTool {
 
       
 
-      chrome.tabs.get(tabId, (tab) => {
-        if (tab && tab.status === "complete") {
+      // it may have loaded before the listeners were added; a fresh Firefox tab
+      // reports "complete" while it still shows about:blank
+      if (!mayBeDone) return;
+      chrome.tabs.get(tabId).then((tab) => {
+        if (tab?.status === "complete" && tab.url !== "about:blank") {
           cleanup();
           resolve();
         }
-      });
+      }, () => {});
     });
   }
 }

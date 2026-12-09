@@ -71,7 +71,7 @@ export class ScrollTool {
     const result = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
         const el = document.querySelector(${JSON.stringify(selector)});
-        if (!el) return { error: 'element not found: ${selector}' };
+        if (!el) return { error: ${JSON.stringify("element not found: " + selector)} };
         ${scrollExpr};
         return { scrollTop: el.scrollTop, scrollLeft: el.scrollLeft, scrollHeight: el.scrollHeight };
       })()`,

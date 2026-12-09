@@ -6,6 +6,7 @@
                                                  
    
 
+import { readToken } from "../../src/auth.js";
 import WebSocket from "ws";
 
 const DAEMON_URL = "ws://127.0.0.1:10086/ws";
@@ -36,7 +37,7 @@ function connectController() {
     const timeout = setTimeout(() => reject(new Error("connect timeout")), 5000);
 
     ws.on("open", () => {
-      ws.send(JSON.stringify({ type: "register" }));
+      ws.send(JSON.stringify({ type: "register", token: readToken() }));
     });
 
     ws.on("message", (raw, isBinary) => {

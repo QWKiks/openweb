@@ -70,16 +70,6 @@ export class ClickTool {
     let x = (content[0] + content[2] + content[4] + content[6]) / 4;
     let y = (content[1] + content[3] + content[5] + content[7]) / 4;
 
-    
-
-    const dprResult = await sendCommand("Runtime.evaluate", {
-      expression: "window.devicePixelRatio",
-      returnByValue: true,
-    });
-    const dpr = dprResult.result?.value || 1;
-    x = x / dpr;
-    y = y / dpr;
-
     const startX = lastMouseX;
     const startY = lastMouseY;
 
@@ -216,16 +206,6 @@ export class ClickTool {
 
     let x = (content[0] + content[2] + content[4] + content[6]) / 4;
     let y = (content[1] + content[3] + content[5] + content[7]) / 4;
-
-    
-
-    const dprResult = await sendCommand("Runtime.evaluate", {
-      expression: "window.devicePixelRatio",
-      returnByValue: true,
-    });
-    const dpr = dprResult.result?.value || 1;
-    x = x / dpr;
-    y = y / dpr;
 
     
 
@@ -411,7 +391,7 @@ export class ClickTool {
     const result = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
         const el = document.querySelector(${JSON.stringify(selector)});
-        if (!el) return { error: 'element not found: ${selector}' };
+        if (!el) return { error: ${JSON.stringify("element not found: " + selector)} };
         el.scrollIntoView({ block: 'center' });
         el.click();
         return { success: true, tag: el.tagName, text: el.textContent?.slice(0, 100) };

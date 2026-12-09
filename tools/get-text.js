@@ -16,20 +16,19 @@ export class GetTextTool {
 
     
 
-    if (["structured", "full", "head_only", "body_only"].includes(format)) {
-      return this.getPageSource(format);
+    if (format === "meta" || format === "structured") {
+      return this.getPageMeta();
     }
 
-    
-
-    if (format === "html") {
-      if (!selector) {
-        return this.getPageHtml();
-      }
-      return isRef(selector) ? this.getHtmlByRef(selector) : this.getHtmlBySelector(selector);
+    if (format !== "text") {
+      const part = { head_only: "head", body_only: "body" }[format];
+      const target = selector || part;
+      const result = !target
+        ? await this.getPageHtml()
+        : isRef(target) ? await this.getHtmlByRef(target) : await this.getHtmlBySelector(target);
+      const html = result.html || "";
+      return { ...result, html: html.slice(0, maxLength), truncated: html.length > maxLength, length: html.length };
     }
-
-    
 
     if (!selector) {
       return this.getPageText(maxLength, includeHidden);
@@ -116,7 +115,7 @@ export class GetTextTool {
     const result = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
         const el = document.querySelector(${JSON.stringify(selector)});
-        if (!el) return { error: 'element not found: ${selector}' };
+        if (!el) return { error: ${JSON.stringify("element not found: " + selector)} };
         const text = el.innerText || el.textContent || '';
         return { text, tag: el.tagName };
       })()`,
@@ -198,7 +197,7 @@ export class GetTextTool {
     const result = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
         const el = document.querySelector(${JSON.stringify(selector)});
-        if (!el) return { error: 'element not found: ${selector}' };
+        if (!el) return { error: ${JSON.stringify("element not found: " + selector)} };
         return { html: el.outerHTML || el.innerHTML || '', tag: el.tagName };
       })()`,
       returnByValue: true,
@@ -214,94 +213,27 @@ export class GetTextTool {
     return val;
   }
 
-  async getPageSource(format) {
+  async getPageMeta() {
     const result = await sendCommand("Runtime.evaluate", {
-      expression: this.buildExpression(format),
-      returnByValue: true,
-      awaitPromise: false,
-    });
-
-    if (result.exceptionDetails) throw new Error(`get_text (${format}): ${result.exceptionDetails.text}`);
-    const val = result.result.value || {};
-    if (val.html) {
-      val.estimatedTokens = Math.round(val.html.length / 4);
-    } else if (JSON.stringify(val)) {
-      val.estimatedTokens = Math.round(JSON.stringify(val).length / 4);
-    }
-    return val;
-  }
-
-  buildExpression(format) {
-    const expressions = {
-      full: `(() => {
-        return {
-          html: document.documentElement.outerHTML,
-          title: document.title,
-          url: location.href,
-        };
-      })()`,
-      head_only: `(() => {
-        return {
-          html: document.head.innerHTML,
-          title: document.title,
-          url: location.href,
-        };
-      })()`,
-      body_only: `(() => {
-        return {
-          html: document.body.innerHTML,
-          title: document.title,
-          url: location.href,
-        };
-      })()`,
-      structured: `(() => {
-        const sheets = [...document.querySelectorAll('link[rel="stylesheet"]')]
-          .map(l => l.href).filter(Boolean);
-        const scripts = [...document.querySelectorAll('script[src]')]
-          .map(s => s.src).filter(Boolean);
-        const inlineStyles = document.querySelectorAll('style').length;
-        const inlineScripts = [...document.querySelectorAll('script')]
-          .filter(s => !s.src).length;
+      expression: `(() => {
         const meta = {};
-        document.querySelectorAll('meta[name], meta[property]')
-          .forEach(m => {
-            const key = m.getAttribute('name') || m.getAttribute('property');
-            if (key) meta[key] = m.getAttribute('content') || '';
-          });
+        document.querySelectorAll('meta[name], meta[property]').forEach((m) => {
+          meta[m.getAttribute('name') || m.getAttribute('property')] = m.getAttribute('content') || '';
+        });
+        const list = (selector, attr) => [...document.querySelectorAll(selector)].map((e) => e[attr]).filter(Boolean).slice(0, 40);
         return {
           title: document.title,
           url: location.href,
-          html: document.documentElement.outerHTML,
-          headHtml: document.head.innerHTML,
-          bodyHtml: document.body.innerHTML,
-          stylesheets: sheets,
-          scripts: scripts,
-          inlineStyles,
-          inlineScripts,
+          lang: document.documentElement.lang || undefined,
           meta,
+          scripts: list('script[src]', 'src'),
+          stylesheets: list('link[rel="stylesheet"]', 'href'),
         };
       })()`,
-    };
-
-    return expressions[format] || expressions.structured;
-  }
-
-  async getPageTitle() {
-    try {
-      const res = await sendCommand("Runtime.evaluate", { expression: "document.title", returnByValue: true });
-      return res.result?.value || "";
-    } catch {
-      return "";
-    }
-  }
-
-  async getPageUrl() {
-    try {
-      const res = await sendCommand("Runtime.evaluate", { expression: "location.href", returnByValue: true });
-      return res.result?.value || "";
-    } catch {
-      return "";
-    }
+      returnByValue: true,
+    });
+    if (result.exceptionDetails) throw new Error(`get_text (meta): ${result.exceptionDetails.text}`);
+    return result.result.value;
   }
 }
 

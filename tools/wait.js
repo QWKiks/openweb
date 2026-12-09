@@ -1,5 +1,6 @@
 import { attach, sendCommand } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
+import { resolveRef, isRef } from "../lib/snapshot-refs.js";
 
 export class WaitTool {
   name = "wait";
@@ -15,7 +16,8 @@ export class WaitTool {
       case "selector": return this.waitForSelector(args.selector, timeout);
       case "navigation": return this.waitForNavigation(tab.id, timeout);
       case "network_idle": return this.waitForNetworkIdle(timeout);
-      default: throw new Error(`wait: unknown type "${type}". Use: selector, navigation, network_idle`);
+      case "stale": return this.waitForStale(args.selector, timeout);
+      default: throw new Error(`wait: unknown type "${type}". Use: selector, navigation, network_idle, stale`);
     }
   }
 
@@ -39,6 +41,50 @@ export class WaitTool {
     }
 
     return { success: false, found: false, selector, waitedMs: timeout, timeout: true, reason: `Element "${selector}" not found within ${timeout}ms` };
+  }
+
+  /** Waits until the element is removed from the page or hidden. */
+  async waitForStale(selector, timeout) {
+    if (!selector) throw new Error("wait: selector is required for type=stale");
+
+    const startTime = Date.now();
+    const gone = (reason) => ({ success: true, stale: true, reason, selector, waitedMs: Date.now() - startTime });
+    const state = `function () {
+      if (!this.isConnected) return 'removed';
+      const style = getComputedStyle(this);
+      return style.display === 'none' || style.visibility === 'hidden' ? 'hidden' : null;
+    }`;
+
+    // a ref points at one exact node, so it is followed as an object, not as a selector
+    let objectId = null;
+    if (isRef(selector)) {
+      const node = resolveRef(selector);
+      if (!node) throw new Error(`wait: unknown ref "${selector}". Run snapshot first.`);
+      try {
+        objectId = (await sendCommand("DOM.resolveNode", { backendNodeId: node.backendDOMNodeId })).object?.objectId;
+      } catch { /* the node no longer exists */ }
+      if (!objectId) return gone("removed");
+    }
+
+    do {
+      let result;
+      try {
+        result = objectId
+          ? await sendCommand("Runtime.callFunctionOn", { objectId, functionDeclaration: state, returnByValue: true })
+          : await sendCommand("Runtime.evaluate", {
+              expression: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); return el ? (${state}).call(el) : 'removed'; })()`,
+              returnByValue: true,
+            });
+      } catch (err) {
+        if (objectId) return gone("removed"); // the page that held the node is gone
+        throw err;
+      }
+      if (result.exceptionDetails) throw new Error(`wait: ${result.exceptionDetails.text}`);
+      if (result.result.value) return gone(result.result.value);
+      await new Promise((r) => setTimeout(r, 200));
+    } while (Date.now() - startTime < timeout);
+
+    return { success: false, stale: false, selector, waitedMs: Date.now() - startTime, timeout: true };
   }
 
   async waitForNavigation(tabId, timeout) {

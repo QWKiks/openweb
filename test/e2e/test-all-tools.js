@@ -21,6 +21,7 @@
                                                                                       
    
 
+import { readToken } from "../../src/auth.js";
 import WebSocket from "ws";
 
 const DAEMON_URL = "ws://127.0.0.1:10086/ws";
@@ -73,7 +74,7 @@ function connectController() {
     ws = new WebSocket(DAEMON_URL);
     const t = setTimeout(() => reject(new Error("connect timeout")), 5000);
 
-    ws.on("open", () => ws.send(JSON.stringify({ type: "register" })));
+    ws.on("open", () => ws.send(JSON.stringify({ type: "register", token: readToken() })));
 
     ws.on("message", (raw, isBinary) => {
       if (isBinary) return;
@@ -142,18 +143,6 @@ async function main() {
     if (!Array.isArray(tabs)) return { error: "not an array" };
     return { data: { count: tabs.length } };
   }, { detail: "returns tab list" });
-
-  await runTest("bookmark (list)", async () => {
-    const r = await callTool("bookmark", { cmd: "list" });
-    return r.error ? r : { data: { ok: true } };
-  }, { detail: "lists bookmarks" });
-
-  await runTest("extension (list)", async () => {
-    const r = await callTool("extension", { cmd: "list" });
-    return r.error ? r : { data: { ok: true } };
-  }, { detail: "lists extensions" });
-
-  
 
   heading("B. Page Inspection (needs active tab)");
 

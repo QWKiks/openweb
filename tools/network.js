@@ -33,6 +33,11 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 let listenerAdded = false;
 
+function matchesPattern(url, pattern) {
+  const source = pattern.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+  return new RegExp(source).test(url);
+}
+
 function ensureListener() {
   if (listenerAdded) return;
   listenerAdded = true;
@@ -78,7 +83,7 @@ function ensureListener() {
       let matchedRule = null;
 
       for (const rule of rules) {
-        if (url.includes(rule.pattern)) {
+        if (matchesPattern(url, rule.pattern)) {
           matchedRule = rule;
           break;
         }
@@ -93,7 +98,7 @@ function ensureListener() {
         case "block":
           sendCommand("Fetch.failRequest", {
             requestId: params.requestId,
-            reason: "BlockedByClient",
+            errorReason: "BlockedByClient",
           }).catch(() => {});
           break;
 
@@ -521,6 +526,7 @@ export class NetworkTool {
           };
         })()`,
         returnByValue: true,
+        ...(chrome.debugger.isEmulated ? { pageWorld: true } : {}),
         awaitPromise: false,
       });
 
@@ -538,6 +544,7 @@ export class NetworkTool {
           };
         })()`,
         returnByValue: true,
+        ...(chrome.debugger.isEmulated ? { pageWorld: true } : {}),
         awaitPromise: false,
       });
 
@@ -549,6 +556,7 @@ export class NetworkTool {
       const result = await sendCommand("Runtime.evaluate", {
         expression: `(() => { window.__wsMessages = []; return { status: "cleared" }; })()`,
         returnByValue: true,
+        ...(chrome.debugger.isEmulated ? { pageWorld: true } : {}),
         awaitPromise: false,
       });
 
@@ -562,66 +570,42 @@ export class NetworkTool {
   
 
   async redirectChain(args) {
-    const url = args.url || args.page_url;
-    if (!url) throw new Error("network(cmd: 'redirect_chain'): url is required");
-
+    if (!args.url) throw new Error("network(cmd: 'redirect_chain'): url is required");
     const tab = await getActiveTab();
     await attach(tab.id);
+    await sendCommand("Network.enable");
 
-    const result = await sendCommand("Runtime.evaluate", {
-      expression: `(() => {
-        async function traceRedirects(startUrl) {
-          const chain = [];
-          let current = startUrl;
-          let maxRedirects = 10;
-          
-          while (maxRedirects-- > 0) {
-            try {
-              const response = await fetch(current, { method: 'HEAD', redirect: 'manual', mode: 'no-cors' });
-              const status = response.status;
-              chain.push({ url: current, status });
-              
-              if (status >= 300 && status < 400) {
-                const location = response.headers.get('location');
-                if (location) {
-                  current = new URL(location, current).href;
-                  continue;
-                }
-              }
-              break;
-            } catch (err) {
-              chain.push({ url: current, status: 0, error: err.message });
-              break;
-            }
-          }
-          
-          return chain;
+    // page scripts cannot see redirects, the protocol events can
+    const target = new URL(args.url, tab.url).href;
+    const chain = [];
+    let requestId = null;
+    const listener = (source, method, params) => {
+      if (source.tabId !== tab.id) return;
+      if (method === "Network.requestWillBeSent") {
+        if (!requestId && params.request.url === target) requestId = params.requestId;
+        if (params.requestId === requestId && params.redirectResponse) {
+          chain.push({ url: params.redirectResponse.url, status: params.redirectResponse.status });
         }
-        
-        return traceRedirects(${JSON.stringify(url)});
-      })()`,
-      returnByValue: true,
-      awaitPromise: true,
-    });
-
-    if (result.exceptionDetails) {
-      throw new Error(`network(cmd: 'redirect_chain'): ${result.exceptionDetails.text}`);
-    }
-
-    const chain = result.result?.value || [];
-    const finalStatus = chain.length > 0 ? chain[chain.length - 1].status : 0;
-    const hasRedirect = chain.length > 1;
-
-    return {
-      url,
-      chain,
-      hops: chain.length,
-      hasRedirect,
-      finalStatus,
+      }
+      if (method === "Network.responseReceived" && params.requestId === requestId) {
+        chain.push({ url: params.response.url, status: params.response.status });
+      }
     };
+    chrome.debugger.onEvent.addListener(listener);
+    try {
+      await sendCommand("Runtime.evaluate", {
+        expression: `fetch(${JSON.stringify(target)}, { mode: 'no-cors', cache: 'no-store' }).then(() => 1, () => 0)`,
+        awaitPromise: true,
+        // in Firefox only the page's own requests are attributed to the tab
+        ...(chrome.debugger.isEmulated ? { pageWorld: true } : {}),
+      });
+      await new Promise((r) => setTimeout(r, 200));
+    } finally {
+      chrome.debugger.onEvent.removeListener(listener);
+    }
+    if (!chain.length) throw new Error(`network(cmd: 'redirect_chain'): ${target} could not be requested`);
+    return { redirects: chain.length - 1, chain };
   }
-
-  
 
   async history() {
     const tab = await getActiveTab();

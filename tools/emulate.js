@@ -112,15 +112,7 @@ export class EmulateTool {
 
     
 
-    const result = await sendCommand("Runtime.evaluate", {
-      expression: "navigator.userAgent",
-      returnByValue: true,
-    });
-    if (result.result.value) {
-      await sendCommand("Emulation.setUserAgentOverride", {
-        userAgent: result.result.value,
-      });
-    }
+    await sendCommand("Emulation.setUserAgentOverride", { userAgent: "" });
 
     return { success: true, action: "reset" };
   }
