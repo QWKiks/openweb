@@ -25,20 +25,8 @@ export const RESOURCES = [
   },
 ];
 
-export const RESOURCE_TEMPLATES = [
-  {
-    uriTemplate: "openweb://session/{sessionId}",
-    name: "Session Data",
-    description: "Serialized browser session data (cookies, localStorage) saved via session_manager",
-    mimeType: "application/json",
-  },
-  {
-    uriTemplate: "openweb://logs/{toolName}/{timestamp}",
-    name: "Tool Call Log",
-    description: "Detailed log of a specific tool call including request/response",
-    mimeType: "text/plain",
-  },
-];
+// No parameterised resources are implemented.
+export const RESOURCE_TEMPLATES = [];
 
 export function readAutomationGuide() {
   try {

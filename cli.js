@@ -208,18 +208,11 @@ switch (command) {
 
     
 
-    const mcpPromise = new Promise((resolve) => {
-      const windsurfConfig = join(homedir(), ".codeium", "windsurf", "mcp_config.json");
-      const claudeConfig = join(homedir(), "Library", "Application Support", "Claude", "claude_desktop_config.json");
-      const hasWindsurf = existsSync(windsurfConfig);
-      const hasClaude = existsSync(claudeConfig);
-      if (hasWindsurf || hasClaude) {
-        checks.push({ name: "MCP Config", ok: true, detail: hasWindsurf ? "Windsurf" : "Claude" });
-      } else {
-        checks.push({ name: "MCP Config", ok: false, detail: "no AI tool config found" });
-      }
-      resolve();
-    });
+    const mcpPromise = (async () => {
+      const { checkTargets } = await import("./scripts/setup-mcp.js");
+      const registered = checkTargets().filter((t) => t.files.some((f) => f.state === "ok")).map((t) => t.name);
+      checks.push({ name: "MCP Config", ok: registered.length > 0, detail: registered.join(", ") || "not registered with any agent" });
+    })();
 
     await versionPromise;
     await healthPromise;

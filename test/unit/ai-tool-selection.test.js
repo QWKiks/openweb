@@ -18,7 +18,6 @@ const TOOLS = [
   { name: "select", description: "Select an option in a <select> dropdown element.", readOnly: false, destructive: false, idempotent: true, openWorld: false },
   { name: "scroll", description: "Scroll the page or a specific element.", readOnly: true, destructive: false, idempotent: true, openWorld: false },
   { name: "wait", description: "Wait for a condition on the page: element, navigation, or network idle.", readOnly: true, destructive: false, idempotent: true, openWorld: false },
-  { name: "wait_stale", description: "Wait for an element to become stale (removed from DOM).", readOnly: true, destructive: false, idempotent: true, openWorld: false },
   { name: "history", description: "Navigate browser history: back, forward, or refresh.", readOnly: true, destructive: false, idempotent: true, openWorld: false },
   { name: "find_tab", description: "Find a tab by URL pattern.", readOnly: true, destructive: false, idempotent: true, openWorld: false },
   { name: "find_by_text", description: "Find an element on the page by its visible text content.", readOnly: true, destructive: false, idempotent: true, openWorld: false },
@@ -31,21 +30,14 @@ const TOOLS = [
   { name: "drag_drop", description: "Drag an element and drop it onto another element.", readOnly: false, destructive: false, idempotent: true, openWorld: false },
   { name: "upload", description: "Upload files by setting them on a file input element.", readOnly: false, destructive: false, idempotent: false, openWorld: true },
   { name: "save_as_pdf", description: "Export the current page as a PDF document.", readOnly: true, destructive: false, idempotent: true, openWorld: false },
-  { name: "bookmark", description: "Manage Chrome bookmarks: list, create, update, delete, or search.", readOnly: true, destructive: false, idempotent: false, openWorld: false },
-  { name: "extension", description: "Manage Chrome extensions: list, enable, disable, or get info.", readOnly: true, destructive: false, idempotent: false, openWorld: false },
-  { name: "humanize", description: "Humanize your automation by adding random delays between actions.", readOnly: false, destructive: false, idempotent: false, openWorld: true },
-  { name: "speech_to_text", description: "Transcribe speech to text from the page (e.g. from a video or microphone).", readOnly: false, destructive: false, idempotent: false, openWorld: true },
-  { name: "translate", description: "Translate text on the page in-place.", readOnly: false, destructive: false, idempotent: false, openWorld: true },
   { name: "audit", description: "Run an accessibility audit on the page.", readOnly: true, destructive: false, idempotent: false, openWorld: false },
   { name: "security_scan", description: "Run a security scan on the page.", readOnly: true, destructive: false, idempotent: false, openWorld: true },
-  { name: "coverage", description: "Track CSS/JS code coverage.", readOnly: true, destructive: false, idempotent: false, openWorld: false },
   { name: "shadow_dom", description: "List shadow DOM roots on the page.", readOnly: true, destructive: false, idempotent: false, openWorld: false },
   { name: "iframe_list", description: "List all iframes on the page.", readOnly: true, destructive: false, idempotent: false, openWorld: false },
   { name: "design_clone", description: "Clone the design/styles of a page or element.", readOnly: true, destructive: false, idempotent: false, openWorld: false },
   { name: "dom_mutations", description: "Watch and report DOM mutations on the page.", readOnly: true, destructive: false, idempotent: false, openWorld: false },
   { name: "service_worker", description: "Inspect and manage service workers.", readOnly: true, destructive: false, idempotent: false, openWorld: false },
   { name: "swagger_parser", description: "Parse Swagger/OpenAPI documentation from the page.", readOnly: true, destructive: false, idempotent: false, openWorld: false },
-  { name: "color_palette", description: "Extract the color palette from the page.", readOnly: true, destructive: false, idempotent: false, openWorld: false },
   { name: "form_fill", description: "Auto-detect and fill form fields intelligently.", readOnly: false, destructive: false, idempotent: true, openWorld: false },
   { name: "responsive_test", description: "Test page responsiveness across multiple viewport sizes.", readOnly: true, destructive: false, idempotent: false, openWorld: false },
   { name: "discover_tools", description: "Discover available tools by category. Returns tool schemas and descriptions.", readOnly: true, destructive: false, idempotent: false, openWorld: false },
@@ -115,7 +107,6 @@ describe("AI Tool Selection — Natural Language Queries", () => {
     { query: "scroll down", expect: "scroll" },
     { query: "wait for the page to load", expect: "wait" },
     { query: "wait for element #submit to appear", expect: "wait" },
-    { query: "wait for the loading spinner to disappear", expect: "wait_stale" },
     { query: "go back in history", expect: "history" },
     { query: "refresh the page", expect: "history" },
     { query: "close the popup that just appeared", expect: "dismiss_overlay" },
@@ -134,18 +125,9 @@ describe("AI Tool Selection — Natural Language Queries", () => {
     { query: "upload a file to the form", expect: "upload" },
     { query: "save this page as a PDF", expect: "save_as_pdf" },
     { query: "export to PDF", expect: "save_as_pdf" },
-    { query: "bookmark this page", expect: "bookmark" },
-    { query: "list my bookmarks", expect: "bookmark" },
-    { query: "check what extensions I have installed", expect: "extension" },
-    { query: "disable extension abc123", expect: "extension" },
-    { query: "add random delays between my actions", expect: "humanize" },
-    { query: "make me look more human", expect: "humanize" },
-    { query: "transcribe the audio from the video", expect: "speech_to_text" },
-    { query: "translate this page to spanish", expect: "translate" },
     { query: "run an accessibility audit", expect: "audit" },
     { query: "check for accessibility issues", expect: "audit" },
     { query: "scan the page for security vulnerabilities", expect: "security_scan" },
-    { query: "check code coverage", expect: "coverage" },
     { query: "trace the redirect chain for this url", expect: "network" },
     { query: "show me shadow DOM roots", expect: "shadow_dom" },
     { query: "list iframes on the page", expect: "iframe_list" },
@@ -154,7 +136,6 @@ describe("AI Tool Selection — Natural Language Queries", () => {
     { query: "check the service worker status", expect: "service_worker" },
     { query: "find API endpoints used by this page", expect: "network" },
     { query: "parse the swagger documentation", expect: "swagger_parser" },
-    { query: "extract colors from the page", expect: "color_palette" },
     { query: "extract the table data", expect: "get_markdown" },
     { query: "auto-fill this form", expect: "form_fill" },
     { query: "test responsive design", expect: "responsive_test" },
@@ -202,15 +183,6 @@ describe("AI Tool Selection — Confusing & Ambiguous Queries", () => {
     if (readQ) {
       assert.strictEqual(readQ.name, "state", `"list saved sessions" mapped to unexpected "${readQ.name}"`);
     }
-  });
-
-  it("should distinguish wait vs wait_stale", () => {
-    const elQ = findBestTool("wait for element to appear");
-    const staleQ = findBestTool("wait for element to disappear");
-    assert(elQ === null || elQ.name !== "wait_stale",
-      `"wait for element to appear" should not map to wait_stale`);
-    assert(staleQ === null || staleQ.name !== "wait",
-      `"wait for element to disappear" should not map to wait`);
   });
 
   it("should not mix up audit and security_scan", () => {
@@ -304,11 +276,11 @@ describe("Tool Description Quality — AI Disambiguation", () => {
       "extract", "get", "select", "scroll", "wait", "navigate", "find", "dismiss",
       "save", "restore", "intercept", "manage", "handle", "emulate", "drag",
       "set", "export", "run", "check", "trace", "watch", "inspect", "discover",
-      "clone", "test", "monitor", "add", "transcribe", "translate", "auto", "open",
+      "clone", "test", "monitor", "add", "transcribe", "auto", "open",
       "show", "parse", "discover", "change", "type", "press", "choose", "accept",
       "scan", "track", "reflect", "detect", "observe", "register", "hover", "enter",
-      "scroll", "redirect", "dismiss", "bookmark", "disable", "enable", "list",
-      "capture", "read", "choose", "tap", "snapshot", "upload", "evaluate", "humanize"];
+      "scroll", "redirect", "dismiss", "disable", "enable", "list",
+      "capture", "read", "choose", "tap", "snapshot", "upload", "evaluate"];
     for (const tool of TOOLS) {
       const firstWord = tool.description.split(/[\s,-]+/)[0].toLowerCase();
       assert(verbs.includes(firstWord),
@@ -320,7 +292,7 @@ describe("Tool Description Quality — AI Disambiguation", () => {
 describe("Tool Parameter Confusion — AI Would Make Mistakes", () => {
   it("tools with 'selector' param should also support @e refs", () => {
     const selectorTools = ["click", "fill", "hover", "select", "scroll", "get_text",
-      "get_element_bounds", "drag_drop", "upload", "wait", "wait_stale",
+      "get_element_bounds", "drag_drop", "upload", "wait", 
       "find_by_text", "dismiss_overlay", "screenshot"];
     for (const name of selectorTools) {
       assert(TOOL_MAP.has(name), `Missing tool: ${name}`);
@@ -379,12 +351,12 @@ describe("AI Workflow — Correct Tool Sequencing", () => {
 
 describe("AI Safety — Confusingly Similar Tool Names", () => {
   const SIMILAR_PAIRS = [
-    ["wait", "wait_stale"],
+    ["wait"],
     ["find_tab", "find_by_text"],
     ["get_text", "get_markdown", "get_element_bounds"],
     ["screenshot", "snapshot"],
     ["audit", "security_scan"],
-    ["history", "bookmark"],
+    ["history"],
     ["save_as_pdf", "screenshot"],
     ["dom_mutations", "shadow_dom"],
   ];

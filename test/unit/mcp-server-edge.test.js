@@ -1,3 +1,4 @@
+import { isOriginAllowed } from "../../lib/origin.js";
 import { describe, it } from "node:test";
 import assert from "node:assert";
 
@@ -16,22 +17,22 @@ const EXPECTED_TOOLS = [
   "navigate", "snapshot", "screenshot", "click", "fill",
   "send_keys", "evaluate", "list_tabs", "close_tab", "network",
   "hover", "select", "get_text", "get_markdown", "get_element_bounds",
-  "humanize", "state", "console", "dialog",
+  "state", "console", "dialog",
   "emulate", "scroll", "wait", "drag_drop",
-  "save_as_pdf", "upload", "bookmark", "extension", "speech_to_text",
-  "translate", "audit", "security_scan",
-  "coverage", "shadow_dom", "iframe_list", "design_clone",
-  "dom_mutations", "service_worker", "swagger_parser", "color_palette",
-  "form_fill", "dismiss_overlay", "wait_stale", "find_by_text",
+  "save_as_pdf", "upload", 
+  "audit", "security_scan",
+  "shadow_dom", "iframe_list", "design_clone",
+  "dom_mutations", "service_worker", "swagger_parser", 
+  "form_fill", "dismiss_overlay", "find_by_text",
   "history", "find_tab", "responsive_test", "discover_tools",
 ];
 
 const READ_ONLY_TOOLS = new Set([
   "snapshot", "screenshot", "get_markdown", "get_text", "get_element_bounds",
-  "list_tabs", "evaluate", "find_by_text", "find_tab", "wait", "wait_stale",
-  "history", "audit", "security_scan", "coverage",
+  "list_tabs", "evaluate", "find_by_text", "find_tab", "wait", 
+  "history", "audit", "security_scan", 
   "shadow_dom", "iframe_list", "dom_mutations", "service_worker",
-  "swagger_parser", "color_palette", "bookmark", "extension",
+  "swagger_parser", 
   "console", "design_clone", "responsive_test", "discover_tools",
   "hover", "scroll", "save_as_pdf",
 ]);
@@ -40,15 +41,15 @@ const DESTRUCTIVE_TOOLS = new Set(["close_tab", "dismiss_overlay"]);
 
 const IDEMPOTENT_TOOLS = new Set([
   "navigate", "snapshot", "screenshot", "get_markdown", "get_text",
-  "get_element_bounds", "hover", "scroll", "wait", "wait_stale",
+  "get_element_bounds", "hover", "scroll", "wait", 
   "save_as_pdf", "send_keys", "select", "dismiss_overlay", "find_by_text",
   "find_tab", "history", "dialog", "emulate",
   "drag_drop", "form_fill",
 ]);
 
 const OPEN_WORLD_TOOLS = new Set([
-  "navigate", "click", "fill", "humanize", "upload",
-  "network", "speech_to_text", "translate", "security_scan",
+  "navigate", "click", "fill", "upload",
+  "network", "security_scan",
 ]);
 
 const CORE_WORKFLOW = ["navigate", "snapshot", "click", "fill", "screenshot"];
@@ -122,26 +123,6 @@ describe("healSnapshotRefs — Self-Healing Selector Logic", () => {
 });
 
 describe("Daemon Security — Edge Cases", () => {
-  function isOriginAllowed(origin, roleHint) {
-    if (!origin || origin === "null") return true;
-    try {
-      const parsed = new URL(origin);
-      if (parsed.username || parsed.password) return false;
-      if (parsed.protocol === "chrome-extension:") {
-        const id = parsed.hostname;
-        if (!id || id.includes("/")) return false;
-        return roleHint === "extension" || roleHint === "any";
-      }
-      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-        const hostname = parsed.hostname;
-        return hostname === "localhost" || hostname === "127.0.0.1";
-      }
-    } catch (e) {
-      
-
-    }
-    return false;
-  }
 
   it("rejects localhost subdomain spoofing", () => {
     assert.strictEqual(isOriginAllowed("https://localhost.evil.com", "any"), false);
@@ -156,23 +137,21 @@ describe("Daemon Security — Edge Cases", () => {
     assert.strictEqual(isOriginAllowed("chrome-extension://abc", "controller"), false);
   });
 
-  it("allows any role with null origin", () => {
-    assert.strictEqual(isOriginAllowed(null, "controller"), true);
-    assert.strictEqual(isOriginAllowed("null", "worker"), true);
-  });
-
-  it("allows empty string origin (treated same as null)", () => {
-    assert.strictEqual(isOriginAllowed("", "any"), true);
+  it("allows a missing Origin but rejects the literal null", () => {
+    assert.strictEqual(isOriginAllowed(undefined, "controller"), true);
+    assert.strictEqual(isOriginAllowed(undefined, "extension"), false);
+    assert.strictEqual(isOriginAllowed("null", "controller"), false);
+    assert.strictEqual(isOriginAllowed("null", "extension"), false);
+    assert.strictEqual(isOriginAllowed("", "extension"), false);
   });
 
   it("rejects malformed chrome-extension URL without proper role", () => {
     assert.strictEqual(isOriginAllowed("chrome-extension://", "controller"), false);
   });
 
-  it("allows various localhost port combinations", () => {
-    assert.strictEqual(isOriginAllowed("http://localhost:3000", "any"), true);
-    assert.strictEqual(isOriginAllowed("http://localhost:10086", "any"), true);
-    assert.strictEqual(isOriginAllowed("http://127.0.0.1:65535", "any"), true);
+  it("rejects web pages served from localhost", () => {
+    assert.strictEqual(isOriginAllowed("http://localhost:3000", "controller"), false);
+    assert.strictEqual(isOriginAllowed("http://127.0.0.1:65535", "extension"), false);
   });
 
   it("rejects HTTP auth with localhost bypass attempt", () => {
@@ -309,14 +288,14 @@ describe("MCP Server — Discover Categories Integrity", () => {
     session: ["state"],
     network: ["network"],
     diagnostics: ["console", "dialog", "emulate", "scroll", "wait", "drag_drop", "design_clone", "dom_mutations", "history"],
-    audits: ["audit", "security_scan", "coverage"],
+    audits: ["audit", "security_scan"],
     advanced: [
-      "get_element_bounds", "humanize", "send_keys", "evaluate", "list_tabs",
+      "get_element_bounds", "send_keys", "evaluate", "list_tabs",
       "close_tab", "hover", "select", "get_text", "save_as_pdf", "upload",
-      "bookmark", "extension", "speech_to_text", "translate", "shadow_dom",
+      "shadow_dom",
       "iframe_list", "service_worker", "swagger_parser",
-      "color_palette", "form_fill", "dismiss_overlay",
-      "wait_stale", "find_by_text", "find_tab", "responsive_test",
+      "form_fill", "dismiss_overlay",
+      "find_by_text", "find_tab", "responsive_test",
     ],
   };
 
@@ -397,7 +376,7 @@ describe("Server Configuration — Consistency Checks", () => {
 
   it("should serve a reasonable number of tools (not too few, not too many)", () => {
     const n = EXPECTED_TOOLS.length;
-    assert(n >= 40, `Too few tools: ${n}`);
+    assert(n >= 35, `Too few tools: ${n}`);
     assert(n <= 70, `Too many tools: ${n}`);
   });
 

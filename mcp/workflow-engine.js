@@ -19,6 +19,9 @@
  *     → {success, fields_filled: 2, url: "..."}
  */
 
+const FILL_ROLES = new Set(["textbox", "searchbox", "combobox", "spinbutton"]);
+const CLICK_ROLES = new Set(["button", "menuitem"]);
+
 export class WorkflowEngine {
   constructor(sendToolCall, thinkingSubagent = null) {
     this.sendToolCall = sendToolCall;
@@ -49,6 +52,7 @@ export class WorkflowEngine {
 
       const result = await this.execStep(step, context);
       context.steps.push({ step: i, name: step.name, ...result });
+      if (step.action === "navigate" && result.data?.tabId) context.tabId = result.data.tabId;
 
       if (step.action === "navigate" && result.success && step.args?.url) {
         context.currentUrl = step.args.url;
@@ -64,9 +68,16 @@ export class WorkflowEngine {
       }
     }
 
+    let data = context.result;
+    try {
+      if (workflow.finalize) data = workflow.finalize(data);
+    } catch (err) {
+      return { success: false, error: err.message, steps: context.steps, durationMs: Date.now() - context.startTime };
+    }
+
     return {
       success: true,
-      data: context.result,
+      data,
       steps: context.steps,
       durationMs: Date.now() - context.startTime,
     };
@@ -85,19 +96,21 @@ export class WorkflowEngine {
 
       try {
         if (step.action === "snapshot") {
-          const res = await this.sendToolCall("snapshot", args);
+          // force: the engine always needs the tree, never the "unchanged" shortcut
+          const res = await this.sendToolCall("snapshot", { ...args, force: true });
           if (res.error) { lastError = res.error; continue; }
 
           const tree = res.data?.tree || res.tree || "";
           const refs = this.extractRefs(tree);
-          context.refs = { ...context.refs, ...refs };
+          context.refs = refs;
           context.lastSnapshot = tree;
           context.lastRefs = refs;
+          if (step.outputKey) context.result = { ...context.result, [step.outputKey]: { tree } };
           return { success: true, refCount: Object.keys(refs).length };
         }
 
         if (step.action === "fill_by_ref") {
-          let matched = this.matchRef(context.refs, step.field, step.matchBy);
+          let matched = this.matchStep(context.refs, step, FILL_ROLES);
 
           if (!matched && this.thinking?.supported && context.lastSnapshot) {
             const fields = {};
@@ -116,6 +129,7 @@ export class WorkflowEngine {
 
           const fillArgs = { selector: matched.ref, value: matched.value || args.value };
           const res = await this.sendToolCall("fill", fillArgs);
+          context.lastFilled = matched.ref;
 
           if (res.data?.comboboxDetected) {
             const autoRes = await this.sendToolCall("select_autocomplete", {
@@ -132,7 +146,7 @@ export class WorkflowEngine {
         }
 
         if (step.action === "click_ref") {
-          let matched = this.matchRef(context.refs, step.field, step.matchBy);
+          let matched = this.matchStep(context.refs, step, CLICK_ROLES);
 
           if (!matched && this.thinking?.supported && context.lastSnapshot) {
             const ai = await this.thinking.identifySubmitButton(context.lastSnapshot);
@@ -144,8 +158,16 @@ export class WorkflowEngine {
           if (!matched) {
             if (step.fallbackSelector) {
               const res = await this.sendToolCall("click", { selector: step.fallbackSelector });
+              if (!res.error) return { success: true, clicked: step.field, method: "fallback" };
+              lastError = res.error;
+              if (!step.fallbackKeys) continue;
+            }
+            if (step.fallbackKeys) {
+              // the key must reach the field that was just filled
+              if (context.lastFilled) await this.sendToolCall("click", { selector: context.lastFilled });
+              const res = await this.sendToolCall("send_keys", { keys: step.fallbackKeys });
               if (res.error) { lastError = res.error; continue; }
-              return { success: true, clicked: step.field, method: "fallback" };
+              return { success: true, clicked: step.field, method: "keys" };
             }
             lastError = `No ref found for "${step.field}"`;
             continue;
@@ -156,6 +178,27 @@ export class WorkflowEngine {
           const res = await this.sendToolCall("click", clickArgs);
           if (res.error) { lastError = res.error; continue; }
           return { success: true, clicked: step.field, method: matched.method === "llm" ? "click+llm" : "ref" };
+        }
+
+        if (step.action === "pause") {
+          await sleep(step.ms);
+          return { success: true };
+        }
+
+        if (step.action === "close_current") {
+          const res = await this.sendToolCall("close_tab", { tabId: context.tabId });
+          if (res.error) { lastError = res.error; continue; }
+          return { success: true };
+        }
+
+        if (step.action === "expect") {
+          const needle = JSON.stringify(step.text);
+          const res = await this.sendToolCall("evaluate", {
+            code: `location.href.includes(${needle}) || document.body.innerText.includes(${needle})`,
+          });
+          if (res.error) { lastError = res.error; continue; }
+          if (res.data?.value !== true) { lastError = `"${step.text}" not found in page URL or text`; continue; }
+          return { success: true };
         }
 
         if (step.action === "wait") {
@@ -188,6 +231,7 @@ export class WorkflowEngine {
 
         const res = await this.sendToolCall(step.action, args);
         if (res.error) { lastError = res.error; continue; }
+        if (step.action === "fill") context.lastFilled = args.selector;
         if (step.outputKey) context.result = { ...context.result, [step.outputKey]: res.data };
         return { success: true, data: res.data };
       } catch (err) {
@@ -202,38 +246,26 @@ export class WorkflowEngine {
   }
 
   extractRefs(tree) {
-    const refs = {};
-    const regex = /\[(\w+)\s+@(e\d+)\](?:\s+name="([^"]*)")?/g;
-    let match;
-    while ((match = regex.exec(tree)) !== null) {
-      const [, role, ref, name] = match;
-      refs[ref] = { role, name: name || "", ref: `@${ref}` };
-    }
-    return refs;
+    return parseRefs(tree);
   }
 
-  matchRef(refs, fieldName, matchBy = "name") {
-    const needle = fieldName.toLowerCase();
-
-    for (const [key, info] of Object.entries(refs)) {
-      if (matchBy === "role" && info.role.toLowerCase() === needle) {
-        return { ref: info.ref, ...info };
-      }
-      if (matchBy === "name" && info.name.toLowerCase().includes(needle)) {
-        return { ref: info.ref, ...info };
-      }
-      if (matchBy === "label" && info.label?.toLowerCase().includes(needle)) {
-        return { ref: info.ref, ...info };
-      }
-      if (matchBy === "placeholder" && info.placeholder?.toLowerCase().includes(needle)) {
-        return { ref: info.ref, ...info };
-      }
-      if (key.toLowerCase().includes(needle)) {
-        return { ref: info.ref, ...info };
-      }
+  /** Tries the step's field name, then its aliases, among elements of a suitable role. */
+  matchStep(refs, step, roles) {
+    for (const name of [step.field, ...(step.aliases || [])]) {
+      const matched = this.matchRef(refs, name, step.matchBy, roles);
+      if (matched) return matched;
     }
-
     return null;
+  }
+
+  matchRef(refs, fieldName, matchBy = "name", roles = null) {
+    const needle = fieldName.toLowerCase();
+    const candidates = Object.values(refs).filter((info) => !roles || roles.has(info.role));
+    const value = (info) => (matchBy === "role" ? info.role : info.name || "").toLowerCase();
+    // an exact match wins over a partial one ("Email" before "Email me news")
+    const found = candidates.find((info) => value(info) === needle)
+      || candidates.find((info) => value(info).includes(needle));
+    return found ? { ...found } : null;
   }
 
   resolveArgs(argsDef, context) {
@@ -277,14 +309,17 @@ function sleep(ms) {
 }
 
 export function createRefExtractor() {
-  return (tree) => {
-    const refs = {};
-    const regex = /\[(\w+)\s+@(e\d+)\](?:\s+name="([^"]*)")?/g;
-    let match;
-    while ((match = regex.exec(tree)) !== null) {
-      const [, role, ref, name] = match;
-      refs[ref] = { role, name: name || "", ref: `@${ref}` };
-    }
-    return refs;
-  };
+  return parseRefs;
+}
+
+/** Reads snapshot lines of the form: role "name" =value @ref */
+function parseRefs(tree) {
+  const refs = {};
+  const regex = /^\s*(\S+)(?: ("(?:[^"\\]|\\.)*"))?[^\n]* @(e[a-z0-9]+)$/gm;
+  let match;
+  while ((match = regex.exec(tree)) !== null) {
+    const [, role, name, ref] = match;
+    refs[ref] = { role, name: name ? JSON.parse(name) : "", ref: `@${ref}` };
+  }
+  return refs;
 }

@@ -1,387 +1,265 @@
 #!/usr/bin/env node
+// Registers the OpenWeb MCP server with AI agents. Every config format here was checked
+// against what the tool itself writes or documents.
+//
+//   node scripts/setup-mcp.js                 register with every agent found on this machine
+//   node scripts/setup-mcp.js codex agy       only these
+//   node scripts/setup-mcp.js --all           every supported agent, installed or not
+//   node scripts/setup-mcp.js --check         show what is registered now, change nothing
+//   node scripts/setup-mcp.js print           snippets for any other agent
+//   options: --remove --dry-run --debug --token
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from "fs";
-import { join, dirname } from "path";
-import { homedir, platform } from "os";
-import { fileURLToPath } from "url";
-import { execSync } from "child_process";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from "node:fs";
+import { join, dirname, delimiter, resolve } from "node:path";
+import { homedir, platform } from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
-const __filename = fileURLToPath(import.meta.url);
-const PROJECT_ROOT = join(dirname(__filename), "..");
-const HOST_OS = platform();
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+export const SERVER = join(ROOT, "mcp", "server.js");
+const NAME = "openweb";
+const LEGACY_NAMES = ["webbridge"];
+const OS = platform();
 
-let _pkg = null;
-function getPackageVersion() {
-  if (!_pkg) {
-    try {
-      const pkgPath = join(PROJECT_ROOT, "package.json");
-      _pkg = JSON.parse(readFileSync(pkgPath, "utf8"));
-    } catch {
-      _pkg = { version: "unknown" };
-    }
-  }
-  return _pkg.version;
-}
+const home = (...p) => join(homedir(), ...p);
+const appData = (...p) => ({
+  darwin: home("Library", "Application Support", ...p),
+  win32: join(process.env.APPDATA || home("AppData", "Roaming"), ...p),
+}[OS] || home(".config", ...p));
 
-function resolveConfigPath(spec) {
-  return typeof spec === "function" ? spec() : spec;
-}
+const onPath = (command) => (process.env.PATH || "").split(delimiter)
+  .map((dir) => join(dir, OS === "win32" ? `${command}.exe` : command))
+  .find((file) => existsSync(file));
 
-function vscodeConfigDir(os) {
-  switch (os) {
-    case "darwin": return join(homedir(), "Library", "Application Support", "Code", "User");
-    case "linux": return join(homedir(), ".config", "Code", "User");
-    case "win32": return join(process.env.APPDATA || join(homedir(), "AppData", "Roaming"), "Code", "User");
-    default: return join(homedir(), ".config", "Code", "User");
-  }
-}
+// Desktop apps do not inherit the shell PATH, so "node" alone often fails there.
+// The PATH entry is kept unresolved: it survives Node upgrades, the resolved path would not.
+const NODE = onPath("node") || process.execPath;
 
-function claudeDesktopConfigDir(os) {
-  switch (os) {
-    case "darwin": return join(homedir(), "Library", "Application Support", "Claude");
-    case "linux": return join(homedir(), ".config", "Claude");
-    case "win32": return join(process.env.APPDATA || join(homedir(), "AppData", "Roaming"), "Claude");
-    default: return join(homedir(), ".config", "Claude");
-  }
-}
+/* ---------- reading JSON ---------- */
 
-function zedConfigDir(os) {
-  switch (os) {
-    case "darwin": return join(homedir(), ".config", "zed");
-    case "linux": return join(homedir(), ".config", "zed");
-    case "win32": return join(process.env.APPDATA || join(homedir(), "AppData", "Roaming"), "Zed");
-    default: return join(homedir(), ".config", "zed");
-  }
-}
-
-function safeParseJSON(filePath) {
-  let raw;
-  try {
-    raw = readFileSync(filePath, "utf8");
-  } catch {
-    return {};
-  }
-  const cleaned = raw
-    .replace(/"(?:[^"\\]|\\.)*"/g, (s) => s)
-    .replace(/\/\/.*$/gm, "")
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/,\s*([\]}])/g, "$1")
-    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, (c) => {
-      if (c === "\n") return "\\n";
-      if (c === "\r") return "\\r";
-      if (c === "\t") return "\\t";
-      return "";
-    });
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    return null;
-  }
-}
-
-function validateNode() {
-  try {
-    const version = execSync("node --version", { encoding: "utf8", stdio: "pipe" }).trim();
-    return { ok: true, version };
-  } catch {
-    return { ok: false, version: null };
-  }
-}
-
-function backupFile(filePath) {
-  if (!existsSync(filePath)) return false;
-  const bakPath = filePath + ".bak";
-  copyFileSync(filePath, bakPath);
-  return true;
-}
-
-function safeReadJSON(filePath) {
-  let raw;
-  try {
-    raw = readFileSync(filePath, "utf8");
-  } catch {
-    return {};
-  }
+function readJson(file) {
+  if (!existsSync(file)) return {};
+  const raw = readFileSync(file, "utf8");
+  if (!raw.trim()) return {};
   try {
     return JSON.parse(raw);
   } catch {
-    return {};
+    // comments or trailing commas: rewriting would lose them, so the user has to edit by hand
+    throw new Error("not plain JSON (comments or a syntax error), left unchanged");
   }
 }
 
-function mcpEntry(serverPath, env) {
-  const entry = {
-    command: "node",
-    args: [serverPath],
-  };
-  if (Object.keys(env).length > 0) entry.env = env;
-  return entry;
-}
+const toJson = (config) => `${JSON.stringify(config, null, 2)}\n`;
 
-function makeTarget({ name, label, configPath, write, fallbackWrite }) {
+/* ---------- formats ---------- */
+
+/** A JSON file with a map of servers somewhere inside. */
+function jsonFormat(mapPath, entry) {
+  const map = (config, create) => {
+    let node = config;
+    for (const key of mapPath(config)) {
+      if (!node[key]) {
+        if (!create) return {};
+        node[key] = {};
+      }
+      node = node[key];
+    }
+    return node;
+  };
+  const isOurs = (value) => JSON.stringify(value ?? "").toLowerCase().includes(NAME);
+
   return {
-    name,
-    label,
-    configPath,
-    generate(self, serverPath, env, os) {
-      const cp = resolveConfigPath(self.configPath);
-      return write(cp, serverPath, env, os);
+    add(file, env) {
+      const config = readJson(file);
+      const servers = map(config, true);
+      // an entry under an old name that points at this project would start it twice
+      for (const old of LEGACY_NAMES) if (isOurs(servers[old])) delete servers[old];
+      servers[NAME] = entry(env);
+      return toJson(config);
     },
-    fallback: fallbackWrite ? (serverPath, env, os) => fallbackWrite(serverPath, env, os) : undefined,
-    fallbackPath: fallbackWrite ? () => resolveConfigPath(fallbackWrite._path) : undefined,
+    remove(file) {
+      const config = readJson(file);
+      const servers = map(config, false);
+      if (!servers[NAME]) return null;
+      delete servers[NAME];
+      return toJson(config);
+    },
+    current(file) {
+      const servers = map(readJson(file), false);
+      const legacy = LEGACY_NAMES.filter((old) => isOurs(servers[old]));
+      return { entry: servers[NAME], legacy };
+    },
+    snippet(env) {
+      const config = {};
+      map(config, true)[NAME] = entry(env);
+      return toJson(config);
+    },
   };
 }
 
-const defineTargets = (os) => [
-  makeTarget({
-    name: "codex",
-    label: "OpenAI Codex / MiMo Code",
-    configPath: join(homedir(), ".codex/config.json"),
-    write(cp, serverPath, env) {
-      const config = safeReadJSON(cp);
-      config.mcpServers = config.mcpServers || {};
-      config.mcpServers.openweb = mcpEntry(serverPath, env);
-      return JSON.stringify(config, null, 2);
-    },
-  }),
-  makeTarget({
-    name: "claude",
-    label: "Claude Code (Anthropic)",
-    configPath: join(homedir(), ".claude/settings.json"),
-    write(cp, serverPath, env) {
-      const config = safeReadJSON(cp);
-      config.mcpServers = config.mcpServers || {};
-      config.mcpServers.openweb = mcpEntry(serverPath, env);
-      return JSON.stringify(config, null, 2);
-    },
-  }),
-  makeTarget({
-    name: "claude-desktop",
-    label: "Claude Desktop",
-    configPath: () => join(claudeDesktopConfigDir(os), "claude_desktop_config.json"),
-    write(cp, serverPath, env) {
-      const config = safeReadJSON(cp);
-      config.mcpServers = config.mcpServers || {};
-      config.mcpServers.openweb = mcpEntry(serverPath, env);
-      return JSON.stringify(config, null, 2);
-    },
-  }),
-  makeTarget({
-    name: "cursor",
-    label: "Cursor IDE",
-    configPath: join(homedir(), ".cursor/mcp.json"),
-    write(cp, serverPath, env) {
-      const config = safeReadJSON(cp);
-      config.mcpServers = config.mcpServers || {};
-      config.mcpServers.openweb = mcpEntry(serverPath, env);
-      return JSON.stringify(config, null, 2);
-    },
-  }),
-  makeTarget({
-    name: "vscode",
-    label: "VS Code (GitHub Copilot)",
-    configPath: () => join(vscodeConfigDir(os), "settings.json"),
-    write(cp, serverPath, env) {
-      const config = safeParseJSON(cp);
-      if (config === null) return null;
-      config.mcp = config.mcp || {};
-      config.mcp.servers = config.mcp.servers || {};
-      config.mcp.servers.openweb = mcpEntry(serverPath, env);
-      return JSON.stringify(config, null, "\t");
-    },
-    fallbackWrite: Object.assign(
-      (serverPath, env) => JSON.stringify({
-        mcp: { servers: { openweb: mcpEntry(serverPath, env) } },
-      }, null, "\t"),
-      { _path: () => join(vscodeConfigDir(os), "mcp.json") }
-    ),
-  }),
-  makeTarget({
-    name: "windsurf",
-    label: "Windsurf (Codeium)",
-    configPath: join(homedir(), ".codeium", "windsurf", "mcp_config.json"),
-    write(cp, serverPath, env) {
-      const config = safeReadJSON(cp);
-      config.mcpServers = config.mcpServers || {};
-      config.mcpServers.openweb = mcpEntry(serverPath, env);
-      return JSON.stringify(config, null, 2);
-    },
-  }),
-  makeTarget({
-    name: "zed",
-    label: "Zed IDE",
-    configPath: () => join(zedConfigDir(os), "settings.json"),
-    write(cp, serverPath, env) {
-      const config = safeParseJSON(cp);
-      if (config === null) return null;
-      config.context_servers = config.context_servers || {};
-      config.context_servers.openweb = {
-        command: "node",
-        args: [serverPath],
-        ...(Object.keys(env).length > 0 ? { settings: env } : {}),
-      };
-      return JSON.stringify(config, null, "\t");
-    },
-  }),
-  makeTarget({
-    name: "opencode",
-    label: "OpenCode",
-    configPath: join(homedir(), ".config", "opencode", "config.json"),
-    write(cp, serverPath, env) {
-      const config = safeReadJSON(cp);
-      config.mcpServers = config.mcpServers || {};
-      config.mcpServers.openweb = mcpEntry(serverPath, env);
-      return JSON.stringify(config, null, 2);
-    },
-  }),
+const withEnv = (object, env, key = "env") => (Object.keys(env).length ? { ...object, [key]: env } : object);
+
+const standard = jsonFormat(() => ["mcpServers"], (env) => withEnv({ command: NODE, args: [SERVER] }, env));
+const claude = jsonFormat(() => ["mcpServers"], (env) => ({ type: "stdio", command: NODE, args: [SERVER], env }));
+const vscode = jsonFormat(() => ["servers"], (env) => withEnv({ type: "stdio", command: NODE, args: [SERVER] }, env));
+const zed = jsonFormat(() => ["context_servers"], (env) => ({ command: NODE, args: [SERVER], env }));
+// opencode 1 reads mcp.<name>; opencode 2 reads that too, or mcp.servers.<name> if the file uses it
+const opencode = jsonFormat(
+  (config) => (config.mcp?.servers ? ["mcp", "servers"] : ["mcp"]),
+  (env) => withEnv({ type: "local", command: [NODE, SERVER], enabled: true }, env, "environment"),
+);
+
+/** Codex keeps TOML. Only our own tables are rewritten, the rest of the file is untouched. */
+const toml = {
+  strip(text) {
+    const out = [];
+    let ours = false;
+    for (const line of text.split("\n")) {
+      const header = line.match(/^\s*\[+\s*([^\]]+?)\s*\]+/);
+      if (header) ours = new RegExp(`^mcp_servers\\.(${[NAME, ...LEGACY_NAMES].join("|")})(\\.|$)`).test(header[1].replace(/"/g, ""));
+      if (!ours) out.push(line);
+    }
+    return out.join("\n").replace(/\n{3,}/g, "\n\n");
+  },
+  snippet(env) {
+    const lines = [`[mcp_servers.${NAME}]`, `command = ${JSON.stringify(NODE)}`, `args = [${JSON.stringify(SERVER)}]`, "startup_timeout_sec = 20", "tool_timeout_sec = 180"];
+    if (Object.keys(env).length) lines.push("", `[mcp_servers.${NAME}.env]`, ...Object.entries(env).map(([k, v]) => `${k} = ${JSON.stringify(v)}`));
+    return `${lines.join("\n")}\n`;
+  },
+  add(file, env) {
+    const rest = existsSync(file) ? toml.strip(readFileSync(file, "utf8")).trimEnd() : "";
+    return `${rest ? `${rest}\n\n` : ""}${toml.snippet(env)}`;
+  },
+  remove(file) {
+    if (!existsSync(file)) return null;
+    const text = readFileSync(file, "utf8");
+    const rest = toml.strip(text);
+    return rest === text ? null : `${rest.trimEnd()}\n`;
+  },
+  current(file) {
+    const text = existsSync(file) ? readFileSync(file, "utf8") : "";
+    const table = text.split(/^\s*\[/m).find((t) => t.startsWith(`mcp_servers.${NAME}]`));
+    const legacy = LEGACY_NAMES.filter((old) => text.includes(`[mcp_servers.${old}]`));
+    return { entry: table, legacy };
+  },
+};
+
+/* ---------- agents ---------- */
+
+const firstExisting = (...files) => files.find((f) => existsSync(f)) || files[0];
+const codexHome = () => process.env.CODEX_HOME || home(".codex");
+const opencodeDir = () => join(process.env.XDG_CONFIG_HOME || home(".config"), "opencode");
+const zedFile = () => (OS === "win32" ? appData("Zed", "settings.json") : home(".config", "zed", "settings.json"));
+
+export const TARGETS = [
+  { name: "claude", label: "Claude Code", format: claude, files: () => [home(".claude.json")], command: "claude" },
+  { name: "claude-desktop", label: "Claude Desktop", format: standard, files: () => [appData("Claude", "claude_desktop_config.json")] },
+  { name: "codex", label: "Codex (CLI, app, IDE)", format: toml, files: () => [join(codexHome(), "config.toml")], command: "codex" },
+  {
+    name: "antigravity",
+    aliases: ["agy", "antigravity-cli", "antigravity-ide"],
+    label: "Antigravity (app, IDE, agy CLI)",
+    format: standard,
+    // the shared file, plus the separate IDE file where one already exists
+    files: () => [home(".gemini", "config", "mcp_config.json"), ...[home(".gemini", "antigravity-ide", "mcp_config.json")].filter((f) => existsSync(f))],
+    command: "agy",
+    present: () => existsSync(home(".gemini", "antigravity")) || existsSync(home(".gemini", "antigravity-ide")),
+  },
+  { name: "gemini", label: "Gemini CLI", format: standard, files: () => [home(".gemini", "settings.json")], command: "gemini" },
+  { name: "opencode", label: "OpenCode", format: opencode, files: () => [firstExisting(join(opencodeDir(), "opencode.json"), join(opencodeDir(), "opencode.jsonc"))], command: "opencode" },
+  { name: "cursor", label: "Cursor", format: standard, files: () => [home(".cursor", "mcp.json")], command: "cursor-agent" },
+  { name: "windsurf", label: "Windsurf", format: standard, files: () => [home(".codeium", "windsurf", "mcp_config.json")], command: "windsurf" },
+  { name: "vscode", label: "VS Code (Copilot)", format: vscode, files: () => [appData("Code", "User", "mcp.json")], command: "code" },
+  { name: "zed", label: "Zed", format: zed, files: () => [zedFile()], command: "zed" },
+  { name: "qwen", label: "Qwen Code", format: standard, files: () => [home(".qwen", "settings.json")], command: "qwen" },
+  { name: "kimi", label: "Kimi CLI", format: standard, files: () => [home(".kimi", "mcp.json")], command: "kimi" },
 ];
 
-const args = process.argv.slice(2);
-const targetNames = args.filter(a => !a.startsWith("--"));
-const flags = args.filter(a => a.startsWith("--"));
-const dryRun = flags.includes("--dry-run");
-const removeMode = flags.includes("--remove");
-const showVersion = flags.includes("--version") || flags.includes("-v");
-const serverPath = join(PROJECT_ROOT, "mcp", "server.js");
+export const isInstalled = (target) =>
+  Boolean(target.command && onPath(target.command)) ||
+  (target.present ? target.present() : target.files().some((f) => existsSync(f)));
 
-if (showVersion) {
-  console.log(`openweb setup-mcp v${getPackageVersion()}`);
-  process.exit(0);
+
+export function checkTargets() {
+  return TARGETS.filter(isInstalled).map((target) => {
+    const files = target.files().map((file) => {
+      try {
+        const { entry, legacy } = target.format.current(file);
+        const text = JSON.stringify(entry ?? "");
+        const state = !entry ? "not registered" : text.includes(JSON.stringify(SERVER).slice(1, -1)) ? "ok" : "points elsewhere";
+        return { file, state, legacy };
+      } catch (err) {
+        return { file, state: err.message, legacy: [] };
+      }
+    });
+    return { name: target.name, label: target.label, files };
+  });
 }
 
-const env = {};
-if (flags.includes("--debug")) env.OPENWEB_DEBUG = "1";
-if (flags.includes("--token")) {
-  const token = process.env.OPENWEB_TOKEN;
-  if (token) env.OPENWEB_TOKEN = token;
+function save(file, content, dryRun) {
+  if (existsSync(file) && readFileSync(file, "utf8") === content) return "already up to date";
+  if (dryRun) return "would be written";
+  mkdirSync(dirname(file), { recursive: true });
+  if (existsSync(file)) copyFileSync(file, `${file}.bak`);
+  writeFileSync(file, content, { encoding: "utf8", mode: 0o600 });
+  return "written";
 }
 
-const osFlag = flags.find(f => f.startsWith("--os="));
-const targetOS = osFlag ? osFlag.split("=")[1] : HOST_OS;
+function main(argv) {
+  const flags = new Set(argv.filter((a) => a.startsWith("--")).map((a) => a.slice(2)));
+  const known = (word) => TARGETS.find((t) => t.name === word || t.aliases?.includes(word));
+  const words = [...argv.filter((a) => !a.startsWith("--")), ...[...flags].filter(known)];
 
-const targets = defineTargets(targetOS);
+  const env = {};
+  if (flags.has("debug")) env.OPENWEB_DEBUG = "1";
+  if (flags.has("token") && process.env.OPENWEB_TOKEN) env.OPENWEB_TOKEN = process.env.OPENWEB_TOKEN;
 
-const targetsToProcess = targetNames.length > 0
-  ? targets.filter(t => targetNames.includes(t.name))
-  : targets;
-
-if (targetNames.includes("list")) {
-  console.log("Available targets:\n");
-  console.log(`  Host platform: ${HOST_OS}`);
-  console.log(`  Target platform: ${targetOS}\n`);
-  for (const t of targets) {
-    const cp = resolveConfigPath(t.configPath);
-    console.log(`  ${t.label}`);
-    console.log(`    name:  ${t.name}`);
-    console.log(`    path:  ${cp}`);
-    console.log();
-  }
-  process.exit(0);
-}
-
-const nodeCheck = validateNode();
-if (!nodeCheck.ok) {
-  console.error("Error: Node.js is not installed or not in PATH.");
-  console.error("Install from https://nodejs.org/ and try again.");
-  process.exit(1);
-}
-
-console.log("OpenWeb MCP Config Generator\n");
-console.log(`  Host:     ${HOST_OS}`);
-console.log(`  Target:   ${targetOS}`);
-console.log(`  Server:   ${serverPath}`);
-console.log(`  Node:     ${nodeCheck.version}`);
-if (dryRun) console.log(`  Mode:     DRY RUN (no files will be written)`);
-if (removeMode) console.log(`  Mode:     REMOVE`);
-console.log();
-
-for (const target of targetsToProcess) {
-  const configPath = resolveConfigPath(target.configPath);
-  const dir = dirname(configPath);
-
-  if (removeMode) {
-    if (!existsSync(configPath)) {
-      console.log(`  [SKIP] ${target.label}: config not found`);
-      continue;
-    }
-    try {
-      const config = JSON.parse(readFileSync(configPath, "utf8"));
-      let changed = false;
-      if (config.mcpServers?.openweb) {
-        delete config.mcpServers.openweb;
-        if (Object.keys(config.mcpServers).length === 0) delete config.mcpServers;
-        changed = true;
-      }
-      if (config.mcp?.servers?.openweb) {
-        delete config.mcp.servers.openweb;
-        if (Object.keys(config.mcp.servers).length === 0) delete config.mcp;
-        changed = true;
-      }
-      if (config.context_servers?.openweb) {
-        delete config.context_servers.openweb;
-        if (Object.keys(config.context_servers).length === 0) delete config.context_servers;
-        changed = true;
-      }
-      if (changed) {
-        if (dryRun) {
-          console.log(`  [DRY] ${target.label}: would remove openweb from ${configPath}`);
-        } else {
-          backupFile(configPath);
-          writeFileSync(configPath, JSON.stringify(config, null, 2), "utf8");
-          console.log(`  [OK] ${target.label}: removed openweb from ${configPath}`);
-        }
-      } else {
-        console.log(`  [SKIP] ${target.label}: no openweb entry found`);
-      }
-    } catch (e) {
-      console.error(`  [FAIL] ${target.label}: ${e.message}`);
-    }
-    continue;
+  if (words.includes("print")) {
+    console.log(`Most agents (JSON, "mcpServers"):\n${standard.snippet(env)}\nCodex (~/.codex/config.toml):\n${toml.snippet(env)}`);
+    console.log(`VS Code (mcp.json):\n${vscode.snippet(env)}\nOpenCode (opencode.json):\n${opencode.snippet(env)}`);
+    return 0;
   }
 
-  if (!existsSync(dir)) {
-    if (dryRun) {
-      console.log(`  [DRY] Would create: ${dir}`);
-    } else {
-      mkdirSync(dir, { recursive: true });
-      console.log(`  Created: ${dir}`);
+  if (flags.has("check") || words.includes("check")) {
+    for (const { label, files } of checkTargets()) {
+      for (const { file, state, legacy } of files) {
+        console.log(`  ${state === "ok" ? "✓" : "✗"} ${label.padEnd(32)} ${state}${legacy.length ? `, old entry "${legacy.join('", "')}"` : ""}  ${file}`);
+      }
     }
+    return 0;
   }
 
-  try {
-    const content = target.generate(target, serverPath, env, targetOS);
-    if (content === null && target.fallback) {
-      const fp = resolveConfigPath(target.fallbackPath());
-      const fpDir = dirname(fp);
-      if (!existsSync(fpDir)) {
-        if (dryRun) {
-          console.log(`  [DRY] Would create: ${fpDir}`);
-        } else {
-          mkdirSync(fpDir, { recursive: true });
-        }
-      }
-      const fallbackContent = target.fallback(serverPath, env, targetOS);
-      if (dryRun) {
-        console.log(`  [DRY] ${target.label}: would write fallback to ${fp}`);
-      } else {
-        backupFile(fp);
-        writeFileSync(fp, fallbackContent, "utf8");
-        console.log(`  [OK] ${target.label} -> ${fp} (fallback)`);
-      }
-    } else if (content === null) {
-      console.error(`  [SKIP] ${target.label}: could not parse existing config at ${configPath}`);
-    } else {
-      if (dryRun) {
-        console.log(`  [DRY] ${target.label}: would write to ${configPath}`);
-      } else {
-        backupFile(configPath);
-        writeFileSync(configPath, content, "utf8");
-        console.log(`  [OK] ${target.label} -> ${configPath}`);
+  const unknown = words.filter((w) => !known(w) && w !== "list");
+  if (unknown.length) {
+    console.error(`Unknown agent: ${unknown.join(", ")}. Known: ${TARGETS.map((t) => t.name).join(", ")}`);
+    return 1;
+  }
+  if (words.includes("list")) {
+    for (const t of TARGETS) console.log(`  ${t.name.padEnd(16)} ${isInstalled(t) ? "installed" : "         "}  ${t.files()[0]}`);
+    return 0;
+  }
+
+  const chosen = words.length ? [...new Set(words.map(known))] : flags.has("all") ? TARGETS : TARGETS.filter(isInstalled);
+  const remove = flags.has("remove");
+  let failed = 0;
+  console.log(`OpenWeb MCP: ${remove ? "removing from" : "registering with"} ${chosen.length} agents\n  node:   ${NODE}\n  server: ${SERVER}\n`);
+
+  for (const target of chosen) {
+    for (const file of target.files()) {
+      try {
+        const content = remove ? target.format.remove(file) : target.format.add(file, env);
+        const outcome = content === null ? "nothing to remove" : save(file, content, flags.has("dry-run"));
+        console.log(`  ✓ ${target.label}: ${outcome}  ${file}`);
+      } catch (err) {
+        failed++;
+        console.error(`  ✗ ${target.label}: ${err.message}  ${file}`);
+        if (!remove) console.error(`    Add this by hand:\n${target.format.snippet(env).replace(/^/gm, "      ")}`);
       }
     }
-  } catch (e) {
-    console.error(`  [FAIL] ${target.label}: ${e.message}`);
   }
+  console.log("\nDone. Restart the agent to pick up the change.");
+  return failed ? 1 : 0;
 }
 
-console.log("\nDone. Restart your IDE/CLI to pick up the new config.");
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  process.exitCode = main(process.argv.slice(2));
+}

@@ -41,7 +41,7 @@ describe('WorkflowEngine', () => {
     });
 
     assert.equal(result.success, true);
-    assert.ok(Object.keys(engine.extractRefs('- [textbox @e1] name="email"')).length > 0);
+    assert.ok(Object.keys(engine.extractRefs('textbox "email" @e1')).length > 0);
   });
 
   it('should match refs by name', async () => {

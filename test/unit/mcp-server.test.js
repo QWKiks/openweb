@@ -5,46 +5,46 @@ const EXPECTED_TOOLS = [
   "navigate", "snapshot", "screenshot", "click", "fill",
   "send_keys", "evaluate", "list_tabs", "close_tab", "network",
   "hover", "select", "get_text", "get_markdown", "get_element_bounds",
-  "humanize", "state", "console", "dialog",
+  "state", "console", "dialog",
   "emulate", "scroll", "wait", "drag_drop",
-  "save_as_pdf", "upload", "bookmark", "extension", "speech_to_text",
-  "translate", "audit", "security_scan",
-  "coverage", "shadow_dom", "iframe_list", "design_clone",
-  "dom_mutations", "service_worker", "swagger_parser", "color_palette",
-  "form_fill", "dismiss_overlay", "wait_stale", "find_by_text",
+  "save_as_pdf", "upload", 
+  "audit", "security_scan",
+  "shadow_dom", "iframe_list", "design_clone",
+  "dom_mutations", "service_worker", "swagger_parser", 
+  "form_fill", "dismiss_overlay", "find_by_text",
   "history", "find_tab", "responsive_test", "discover_tools",
-  "extract_page", "click_and_verify",
+  
 ];
 
 const READ_ONLY_TOOLS = [
   "snapshot", "screenshot", "get_markdown", "get_text", "get_element_bounds",
-  "list_tabs", "evaluate", "find_by_text", "find_tab", "wait", "wait_stale",
-  "history", "audit", "security_scan", "coverage",
+  "list_tabs", "evaluate", "find_by_text", "find_tab", "wait", 
+  "history", "audit", "security_scan", 
   "shadow_dom", "iframe_list", "dom_mutations", "service_worker",
-  "swagger_parser", "color_palette", "bookmark", "extension",
+  "swagger_parser", 
   "console", "design_clone", "responsive_test", "discover_tools",
-  "extract_page",
+  
 ];
 
 const DESTRUCTIVE_TOOLS = ["close_tab", "dismiss_overlay"];
 
 const IDEMPOTENT_TOOLS = [
   "navigate", "snapshot", "screenshot", "get_markdown", "get_text",
-  "get_element_bounds", "hover", "scroll", "wait", "wait_stale",
+  "get_element_bounds", "hover", "scroll", "wait", 
   "save_as_pdf", "send_keys", "select", "dismiss_overlay", "find_by_text",
   "find_tab", "history", "dialog", "emulate",
-  "drag_drop", "form_fill", "extract_page", "click_and_verify",
+  "drag_drop", "form_fill", 
 ];
 
 const OPEN_WORLD_TOOLS = [
-  "navigate", "click", "fill", "humanize", "upload",
-  "network", "speech_to_text", "translate", "security_scan",
-  "extract_page", "click_and_verify",
+  "navigate", "click", "fill", "upload",
+  "network", "security_scan",
+  
 ];
 
 const STRUCTURED_RESULT_TOOLS = [
-  "get_markdown", "audit", "security_scan", "coverage",
-  "design_clone", "color_palette", "get_element_bounds",
+  "get_markdown", "audit", "security_scan", 
+  "design_clone", "get_element_bounds",
   "form_fill", "responsive_test",
 ];
 
@@ -62,7 +62,7 @@ const EXPECTED_RESOURCE_TEMPLATES = [
 
 describe("MCP Server - Tool Definitions", () => {
   it("should have the correct number of tools", () => {
-    assert.strictEqual(EXPECTED_TOOLS.length, 49);
+    assert.strictEqual(EXPECTED_TOOLS.length, 39);
   });
 
   it("should have unique tool names", () => {
