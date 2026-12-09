@@ -1,3 +1,5 @@
+// must stay first: it provides chrome.debugger in Firefox before anything uses it
+import "./lib/firefox-debugger.js";
 import { register, getToolNames } from "./tools/registry.js";
 import { wsClient, setTrackToolCall, setTrackError, setRateLimit as setWsRateLimit } from "./lib/ws-client.js";
 
@@ -24,11 +26,8 @@ import { EmulateTool } from "./tools/emulate.js";
 import { ScrollTool } from "./tools/scroll.js";
 import { WaitTool } from "./tools/wait.js";
 import { DragDropTool } from "./tools/drag-drop.js";
-import { BookmarkTool } from "./tools/bookmark.js";
-import { ExtensionTool } from "./tools/extension.js";
 import { SecurityScanTool } from "./tools/security-scan.js";
 import { AuditTool } from "./tools/audit.js";
-import { CoverageTool } from "./tools/coverage.js";
 import { ShadowDomTool } from "./tools/shadow-dom.js";
 import { IframeTool } from "./tools/iframe-tool.js";
 import { DesignCloneTool } from "./tools/design-clone.js";
@@ -36,13 +35,10 @@ import { DomMutationsTool } from "./tools/dom-mutations.js";
 import { ServiceWorkerTool } from "./tools/service-worker.js";
 import { SwaggerParserTool } from "./tools/swagger-parser.js";
 import { ResponsiveTestTool } from "./tools/responsive-test.js";
-import { ColorPaletteTool } from "./tools/color-palette.js";
 import { GetMarkdownTool } from "./tools/get-markdown.js";
 import { GetElementBoundsTool } from "./tools/get-element-bounds.js";
-import { HumanizeTool } from "./tools/humanize.js";
 import { FormFillTool } from "./tools/form-fill.js";
 import { DismissOverlayTool } from "./tools/dismiss-overlay.js";
-import { WaitStaleTool } from "./tools/wait-stale.js";
 import { FindByTextTool } from "./tools/find-by-text.js";
 import { SelectAutocompleteTool } from "./tools/select-autocomplete.js";
 import { StateTool, SessionTool, SessionManagerTool, CookieTool, LocalStorageTool } from "./tools/state.js";
@@ -51,20 +47,13 @@ import { BrokenLinksTool } from "./tools/broken-links.js";
 import { FormAuditTool } from "./tools/form-audit.js";
 import { PerformanceAuditTool } from "./tools/performance-audit.js";
 import { SeoAuditTool } from "./tools/seo-audit.js";
-import { ExtractPageTool } from "./tools/extract-page.js";
-import { ClickAndVerifyTool } from "./tools/click-and-verify.js";
 import { DiscoverToolsTool } from "./tools/discover-tools.js";
-import { SpeechToTextTool } from "./tools/speech-to-text.js";
-import { TranslateTool } from "./tools/translate.js";
-import { SolveCaptchaTool } from "./tools/solve-captcha.js";
-import { StealthTool } from "./tools/stealth.js";
 
 register(new NavigateTool());
 register(new FindTabTool());
 register(new EvaluateTool());
 register(new GetMarkdownTool());
 register(new GetElementBoundsTool());
-register(new HumanizeTool());
 register(new SessionManagerTool());
 register(new NetworkTool());
 register(new SnapshotTool());
@@ -88,13 +77,10 @@ register(new SessionTool());
 register(new ScrollTool());
 register(new WaitTool());
 register(new DragDropTool());
-register(new BookmarkTool());
-register(new ExtensionTool());
 register(new SecurityScanTool());
 register(new AuditTool());
 register(new LocalStorageTool());
 register(new StateTool());
-register(new CoverageTool());
 register(new ShadowDomTool());
 register(new IframeTool());
 register(new DesignCloneTool());
@@ -102,10 +88,8 @@ register(new DomMutationsTool());
 register(new ServiceWorkerTool());
 register(new SwaggerParserTool());
 register(new ResponsiveTestTool());
-register(new ColorPaletteTool());
 register(new FormFillTool());
 register(new DismissOverlayTool());
-register(new WaitStaleTool());
 register(new FindByTextTool());
 register(new SelectAutocompleteTool());
 register(new A11yAuditTool());
@@ -113,13 +97,7 @@ register(new BrokenLinksTool());
 register(new FormAuditTool());
 register(new PerformanceAuditTool());
 register(new SeoAuditTool());
-register(new ExtractPageTool());
-register(new ClickAndVerifyTool());
 register(new DiscoverToolsTool());
-register(new SpeechToTextTool());
-register(new TranslateTool());
-register(new SolveCaptchaTool());
-register(new StealthTool());
 
 const RATE_LIMIT_KEY = "OpenWeb_rate_limit";
 const DEFAULT_RATE_LIMIT = 0; 
@@ -282,6 +260,8 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.openweb) return undefined; // page events, handled by the Firefox adapter
+
   (async () => {
     try {
       switch (message.type) {

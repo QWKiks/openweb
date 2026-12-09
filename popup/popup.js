@@ -1,3 +1,4 @@
+import "../lib/browser-compat.js";
 import { init as initI18n, t as _t, getEffectiveLocale, AVAILABLE_LOCALES, LOCALE_NAMES, getLanguage, setLanguage } from "../lib/i18n.js";
 
 const $ = (id) => document.getElementById(id);

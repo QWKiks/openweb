@@ -16,9 +16,7 @@
     "tabGroups",
     "windows",
     "offscreen",
-    "scripting",
-    "bookmarks",
-    "management"
+    "scripting"
   ],
   "host_permissions": ["<all_urls>"],
   "background": {
