@@ -75,7 +75,11 @@ cd openweb
 npm install
 ```
 
-### Шаг 1: Загрузите расширение Chrome
+### Шаг 1: Загрузите расширение
+
+Для Firefox 128+: `npm run build:firefox`, затем `about:debugging` → «Этот Firefox» → «Загрузить временное дополнение» → `dist/firefox/manifest.json`. В Firefox нет ответа на уже открытый диалог, сохранения в PDF и эмуляции устройств.
+
+Для Chrome, Edge, Brave, Opera, Vivaldi, Яндекс Браузера и Arc:
 
 1. Откройте `chrome://extensions`
 2. Включите **Режим разработчика** (справа вверху)
@@ -90,26 +94,15 @@ npm install
 ### Шаг 3: Зарегистрируйте MCP в вашем AI-инструменте
 
 ```bash
-# Интерактивный режим — покажет, что установлено
-npm run setup-mcp
-
-# Зарегистрировать во всех найденных инструментах
-npm run setup-mcp -- --all
-
-# Или выбрать конкретные инструменты
-npm run setup-mcp -- --claude
-npm run setup-mcp -- --cursor
-npm run setup-mcp -- --windsurf
-npm run setup-mcp -- --gemini
-npm run setup-mcp -- --antigravity
-npm run setup-mcp -- --opencode
-npm run setup-mcp -- --codex
-
-# Удалить из всех инструментов
+npm run setup-mcp                  # все агенты, найденные на машине
+npm run setup-mcp -- codex agy     # только указанные
+npm run setup-mcp -- --check       # что прописано сейчас, без изменений
+npm run setup-mcp -- print         # настройки для любого другого агента
 npm run setup-mcp -- --remove
 ```
 
-Перезапустите AI-инструмент после регистрации.
+Поддерживаются: `claude`, `claude-desktop`, `codex`, `antigravity` (приложение, IDE и CLI `agy`),
+`gemini`, `opencode`, `cursor`, `windsurf`, `vscode`, `zed`, `qwen`, `kimi`. После регистрации перезапустите агент.
 
 ## Инструменты
 
@@ -129,7 +122,7 @@ npm run setup-mcp -- --remove
 | `get_element_bounds` | Получить координаты и размеры элемента |
 | `send_keys` | Отправить комбинацию клавиш (Enter, Ctrl+A, Tab и т.д.) |
 | `drag_drop` | Перетащить элемент и бросить на другой |
-| `wait` | Дождаться селектора, навигации или простоя сети |
+| `wait` | Дождаться появления или исчезновения элемента, навигации или простоя сети |
 | `evaluate` | Выполнить JavaScript на странице |
 | `list_tabs` | Показать все открытые вкладки |
 | `find_tab` | Найти вкладку по шаблону URL |
@@ -140,81 +133,6 @@ npm run setup-mcp -- --remove
 | `console` | Захватить и прочитать вывод консоли браузера |
 | `dialog` | Обработать JS-диалоги (alert, confirm, prompt) |
 | `emulate` | Эмулировать мобильное устройство, геолокацию, user agent |
-| `speech_to_text` | Распознать речь из видео/аудио через локальный Whisper (офлайн, без API-ключа). Опциональный авто-перевод |
-| `translate` | Перевести текст офлайн через argos-translate (без API-ключа) |
-
-## Распознавание речи (Local Whisper)
-
-Распознаёт речь из видео и аудио с любого сайта **офлайн** — API-ключ не нужен.
-
-**Поддерживаемые платформы:** YouTube, X/Twitter, TikTok, Instagram, Vimeo и 100+ сайтов через `yt-dlp`.
-
-### Установка
-
-```bash
-# 1. Python-зависимости
-python3 -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install faster-whisper flask
-
-# 2. Системные зависимости (macOS)
-brew install ffmpeg yt-dlp
-
-# Linux
-# sudo apt install ffmpeg yt-dlp
-```
-
-### Запуск сервера Whisper
-
-```bash
-# Терминал 1: Запуск демона
-npm start
-
-# Терминал 2: Запуск локального Whisper
-python services/whisper/whisper-server.py
-
-# Или с конкретной моделью
-WHISPER_MODEL=small python services/whisper/whisper-server.py
-```
-
-Сервер работает на `http://127.0.0.1:5001` по умолчанию.
-
-### Использование
-
-```bash
-# Открыть страницу с видео
-navigate url: "https://x.com/username/status/1234567890"
-
-# Распознать речь
-speech_to_text tabId: <tab_id> language: "ru"
-```
-
-**Параметры:**
-- `tabId` — Вкладка с видео (опционально, автоопределение активной)
-- `videoUrl` — Прямая ссылка на видео (опционально, автоопределение со страницы)
-- `language` — Код языка для распознавания (например `"en"`, `"ru"`, `"zh"`)
-
-**Доступные модели:** `tiny`, `base` (по умолчанию), `small`, `medium`, `large` — чем больше, тем точнее, но медленнее.
-
-**Производительность на M1 Mac:**
-- Модель `base`: ~70с для 25мин аудио
-- Модель `small`: ~2мин для 25мин аудио (рекомендуется)
-
-### Авто-перевод
-
-Добавьте параметр `translateTo` для автоматического перевода транскрипции:
-
-```bash
-speech_to_text tabId: <tab_id> language: "en" translateTo: "ru"
-```
-
-Или используйте standalone инструмент `translate` для любого текста:
-
-```bash
-translate text: "Hello world" from: "en" to: "ru"
-```
-
-**Поддерживаемые языковые пары:** Любые пары, поддерживаемые argos-translate (часто: en↔ru, en↔zh, en↔es, en↔fr, en↔de и др.)
 
 ## REPL демона
 
@@ -254,7 +172,7 @@ OPENWEB_WS_URL=ws://192.168.1.100:10086/ws node mcp-server.js
 
 - **Антивирусный анализ (VirusTotal):** Исходный код и сборки расширения проверены на отсутствие вредоносного ПО. [Отчет об анализе (0/70 чистый)](https://www.virustotal.com/gui/file/0df903347798d335ab622f8cb27c13c38a086e1d2f5936c8d099840f76b82802?nocache=1)
 - **Политика безопасности:** Подробнее о модели угроз, привязке к localhost и проверке Origin читайте в нашем [SECURITY.md](SECURITY.md).
-- **Аутентификация:** установите `OPENWEB_TOKEN` для защиты контроллерных подключений (Bearer token)
+- **Аутентификация:** токен обязателен и создаётся при первом запуске в `~/.config/openweb/token`; свой можно задать через `OPENWEB_TOKEN`
 - При включённом токене демон отклоняет незащищённые `ws://` подключения — используйте `wss://`
 - SSE-транспорт также требует Bearer-токен в заголовке `Authorization`
 - Сравнение токенов использует `crypto.timingSafeEqual` для защиты от timing-атак
@@ -268,11 +186,11 @@ openweb/
 │   └── daemon.js              # WebSocket-демон + REPL + безопасность
 ├── mcp/                       # MCP-сервер
 │   ├── server.js              # Ядро MCP-сервера
-│   ├── tools.js               # Схемы инструментов (56 инструментов)
-│   ├── composites.js          # Композитные рабочие процессы (7 инструментов)
+│   ├── tools.js               # Схемы инструментов (41 инструмент)
+│   ├── composites.js          # Композитные рабочие процессы (5 инструментов)
 │   ├── workflow-engine.js     # Движок выполнения рабочих процессов
 │   └── prompts.js             # Шаблоны промптов
-├── tools/                     # Реализации инструментов (65 файлов)
+├── tools/                     # Реализации инструментов
 │   ├── browser/               # Инструменты взаимодействия с браузером
 │   ├── security/              # Инструменты безопасности
 │   ├── network/               # Сетевые инструменты
@@ -286,8 +204,6 @@ openweb/
 ├── scripts/                   # Утилиты
 │   ├── build.js               # Кросс-браузерная сборка
 │   └── setup-mcp.js           # Регистрация MCP
-├── services/
-│   └── whisper/               # Локальный Whisper-сервер
 ├── config/                    # Конфигурация манифестов
 ├── popup/                     # UI всплывающего окна
 ├── background.js              # Service worker

@@ -45,10 +45,26 @@ npm start
 
 ### Step 2: Load the Browser Extension
 
-1. Open `chrome://extensions` (or `edge://extensions`)
-2. Enable **Developer mode** (toggle in top right)
+**Chrome, Edge, Brave, Opera, Vivaldi, Yandex, Arc**
+
+1. Open the extensions page (`chrome://extensions`, `edge://extensions`, ...)
+2. Enable **Developer mode**
 3. Click **Load unpacked** and select the `openweb` project folder
-4. The OpenWeb icon appears in your toolbar
+
+**Firefox 128+**
+
+1. `npm run build:firefox`
+2. Open `about:debugging` → **This Firefox** → **Load Temporary Add-on**
+3. Select `dist/firefox/manifest.json`. Firefox removes temporary add-ons on restart.
+
+Firefox does not let extensions use the debugging protocol, so these work only in Chromium browsers:
+answering an already open alert/confirm (use `dialog(cmd: "auto")` beforehand), `save_as_pdf`, `emulate`,
+and changing the status code of a mocked response. Uploads in Firefox are limited to 3 MB.
+
+Safari is not supported.
+
+When several browsers are connected, all calls go to the first one. Set `OPENWEB_BROWSER`
+(`chrome`, `edge`, `firefox`, `brave`, ...) in the agent's MCP settings to choose.
 
 ### Step 3: Connect the Extension
 
@@ -58,10 +74,15 @@ npm start
 ### Step 4: Register MCP with your AI Tools
 
 ```bash
-npm run setup-mcp              # Interactive mode
-npm run setup-mcp -- --all     # Register with all detected tools
-npm run setup-mcp -- --claude  # Register with Claude Code
+npm run setup-mcp                  # every agent found on this machine
+npm run setup-mcp -- codex agy     # only these
+npm run setup-mcp -- --check       # what is registered now, changes nothing
+npm run setup-mcp -- print         # snippets for any other agent
+npm run setup-mcp -- --remove
 ```
+
+Supported: `claude`, `claude-desktop`, `codex`, `antigravity` (app, IDE and `agy` CLI), `gemini`,
+`opencode`, `cursor`, `windsurf`, `vscode`, `zed`, `qwen`, `kimi`. Restart the agent afterwards.
 
 ## Project Structure
 
@@ -72,12 +93,12 @@ openweb/
 ├── mcp/                       # MCP server layer
 │   ├── server.js              # Core MCP server
 │   ├── resources.js           # Resource definitions
-│   ├── tools.js               # Tool schemas (56 tools)
-│   ├── composites.js          # Composite workflows (7 tools)
+│   ├── tools.js               # Tool schemas (41 tools)
+│   ├── composites.js          # Composite workflows (5 tools)
 │   ├── workflow-engine.js     # Workflow execution engine
 │   ├── thinking-subagent.js   # LLM-assisted decisions
 │   └── prompts.js             # Prompt templates
-├── tools/                     # Tool implementations (65 files)
+├── tools/                     # Tool implementations
 │   ├── browser/               # Browser interaction tools
 │   ├── security/              # Security audit tools
 │   ├── network/               # Network tools
@@ -101,7 +122,7 @@ openweb/
 │   ├── manifest.firefox.json  # Firefox manifest
 │   ├── .eslintrc.json
 │   └── .prettierrc
-├── test/                      # Test suite (329 tests)
+├── test/                      # Test suite
 ├── popup/                     # Extension popup
 ├── devtools/                  # DevTools panel
 ├── background.js              # Extension service worker
@@ -109,44 +130,47 @@ openweb/
 └── package.json
 ```
 
-## Tools (56 core + 7 composite = 63 total)
+## Tools (41 core + 5 composite = 46 total)
 
 ### Core Browser Tools
 `navigate` · `navigate_smart` · `snapshot` · `screenshot` · `click` · `fill` · `send_keys` · `evaluate` · `hover` · `select` · `scroll` · `wait` · `upload` · `drag_drop`
 
+### Forms & Elements
+`form_fill` · `select_autocomplete` · `find_by_text` · `dismiss_overlay`
+
 ### Content Extraction
-`get_text` · `get_markdown` · `get_element_bounds` · `extract_page` · `design_clone` · `color_palette` · `swagger_parser`
+`get_text` · `get_markdown` · `get_element_bounds` · `design_clone` · `swagger_parser` · `save_as_pdf`
 
 ### Security & Auditing
-`security_scan` · `audit` · `coverage`
+`security_scan` · `audit`
 
 ### Network
-`network` · `speech_to_text` · `translate` · `solve_captcha`
+`network`
 
 ### Session & State
-`state` (cookies, local_storage, tabs) · `list_tabs` · `find_tab` · `close_tab`
+`state` (cookies, local_storage, tabs) · `list_tabs` · `find_tab` · `close_tab` · `history`
 
 ### System
-`console` · `dialog` · `emulate` · `dom_mutations` · `service_worker` · `shadow_dom` · `iframe_list` · `responsive_test`
+`console` · `dialog` · `emulate` · `dom_mutations` · `service_worker` · `shadow_dom` · `iframe_list` · `daemon_status` · `discover_tools`
 
 ### Composite Workflows
-`smart_fill` · `login_flow` · `scrape_table` · `multi_tab_extract` · `form_wizard` · `search_extract` · `auth_and_extract`
-
-### Self-Management
-`shutdown` · `daemon_status` · `discover_tools` · `stealth` · `humanize` · `dismiss_overlay` · `click_and_verify` · `select_autocomplete` · `find_by_text` · `wait_stale` · `form_fill` · `save_as_pdf`
+`smart_fill` · `login_flow` · `multi_tab_extract` · `form_wizard` · `search_extract`
 
 ## Security Features
 
-- **URL Validation**: Blocks `file://`, `chrome://`, `data:`, RFC 1918, cloud metadata endpoints
+- **Always-on Auth**: Controllers must present a token, generated on first run
+- **Extension Pinning**: The first extension to connect is trusted, others are rejected
+- **URL Validation**: Blocks `file://`, `chrome://`, `data:`, internal IP addresses, cloud metadata endpoints (`localhost` by name stays available)
 - **Timing-Safe Auth**: Uses `crypto.timingSafeEqual` for token comparison
 - **Connection Limit**: Max 20 concurrent WebSocket connections
 - **CSP**: Strict Content Security Policy for extension pages
-- **Origin Validation**: Rejects null/missing origins
+- **Origin Validation**: Accepts only extension origins and local non-browser clients (no Origin header)
 - **Rate Limiting**: Per-IP rate limiting with burst protection
 
 ## Token Savings
 
-- **Progressive Discovery**: Only 29 core tools loaded initially, rest via `discover_tools`
+- **Progressive Discovery**: 25 tools are listed at start (~2.7k tokens), the rest are enabled with `discover_tools`
+- **Compact answers**: plain text instead of JSON where possible; long security reports go to a file
 - **Composite Tools**: One call instead of 8-15 atomic calls
 - **Adaptive Snapshot Depth**: Auto-adjusts based on page complexity
 - **Snapshot Cache**: Invalidation on write operations
@@ -155,7 +179,7 @@ openweb/
 ## Testing
 
 ```bash
-npm test                       # Unit tests (329 tests)
+npm test                       # Unit tests
 npm run test:e2e               # E2E tests (requires daemon + extension)
 node scripts/build.js chrome   # Build for Chrome
 ```
@@ -165,14 +189,18 @@ node scripts/build.js chrome   # Build for Chrome
 ### Environment Variables
 
 ```bash
-OPENWEB_TOKEN=secret           # Auth token for daemon
+OPENWEB_TOKEN=secret           # Auth token (default: random, in ~/.config/openweb/token)
+OPENWEB_HOME=~/.config/openweb # Where the token and trusted extension IDs are kept
+OPENWEB_EXTENSION_IDS=id1,id2  # Allowed extension IDs (default: first one to connect)
 OPENWEB_WS_URL=ws://...        # Custom daemon URL
 OPENWEB_DEBUG=1                # Enable debug logging
 LOG_FORMAT=json                # JSON logging
-CAPTCHA_API_KEY=xxx            # 2Captcha API key
 ```
 
 ### MCP Server Options
+
+Claude Code gets a short tool list and enables the rest on demand. Other agents get every tool,
+because they do not re-read the list. Override with `OPENWEB_TOOLS=all` or `core`.
 
 ```bash
 node mcp/server.js                          # stdio (default)

@@ -77,6 +77,10 @@ npm install
 
 ### 第 1 步：加载 Chrome 扩展
 
+Firefox 128+：运行 `npm run build:firefox`，打开 `about:debugging` →“此 Firefox”→“临时载入附加组件”→ `dist/firefox/manifest.json`。Firefox 不支持应答已打开的对话框、保存 PDF 和设备模拟。
+
+Chrome、Edge、Brave、Opera、Vivaldi、Yandex、Arc：
+
 1. 打开 `chrome://extensions`
 2. 启用 **开发者模式**（右上角）
 3. 点击 **加载已解压的扩展程序** → 选择 `openweb` 文件夹
@@ -90,26 +94,15 @@ npm install
 ### 第 3 步：在 AI 工具中注册 MCP
 
 ```bash
-# 交互模式 — 查看已安装的工具
-npm run setup-mcp
-
-# 一次注册所有检测到的工具
-npm run setup-mcp -- --all
-
-# 或选择特定工具
-npm run setup-mcp -- --claude
-npm run setup-mcp -- --cursor
-npm run setup-mcp -- --windsurf
-npm run setup-mcp -- --gemini
-npm run setup-mcp -- --antigravity
-npm run setup-mcp -- --opencode
-npm run setup-mcp -- --codex
-
-# 从所有工具中移除
+npm run setup-mcp                  # 本机检测到的所有代理
+npm run setup-mcp -- codex agy     # 仅指定的代理
+npm run setup-mcp -- --check       # 查看当前注册情况，不做修改
+npm run setup-mcp -- print         # 输出其他代理可用的配置片段
 npm run setup-mcp -- --remove
 ```
 
-注册后请重启 AI 工具。
+支持：`claude`、`claude-desktop`、`codex`、`antigravity`（应用、IDE 和 `agy` CLI）、`gemini`、
+`opencode`、`cursor`、`windsurf`、`vscode`、`zed`、`qwen`、`kimi`。注册后请重启代理。
 
 ## 工具列表
 
@@ -129,7 +122,7 @@ npm run setup-mcp -- --remove
 | `get_element_bounds` | 获取元素的坐标和尺寸 |
 | `send_keys` | 发送组合键（Enter、Ctrl+A, Tab 等） |
 | `drag_drop` | 拖拽元素到另一个元素上 |
-| `wait` | 等待选择器、导航完成或网络空闲 |
+| `wait` | 等待元素出现或消失、导航完成或网络空闲 |
 | `evaluate` | 在页面上执行 JavaScript |
 | `list_tabs` | 列出所有打开的浏览器标签页 |
 | `find_tab` | 通过 URL 模式查找标签页 |
@@ -140,81 +133,6 @@ npm run setup-mcp -- --remove
 | `console` | 捕获和读取浏览器控制台输出 |
 | `dialog` | 处理 JS 对话框（alert、confirm、prompt） |
 | `emulate` | 模拟移动设备、地理位置、用户代理 |
-| `speech_to_text` | 使用本地 Whisper 转录视频/音频（离线，无需 API 密钥）。可选自动翻译 |
-| `translate` | 使用 argos-translate 离线翻译文本（无需 API 密钥） |
-
-## 语音转文字 (Local Whisper)
-
-从任何网站转录视频和音频 **离线** — 无需 API 密钥。
-
-**支持的平台：** YouTube、X/Twitter、TikTok、Instagram、Vimeo 以及通过 `yt-dlp` 支持的 100+ 网站。
-
-### 安装
-
-```bash
-# 1. Python 依赖
-python3 -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install faster-whisper flask
-
-# 2. 系统依赖 (macOS)
-brew install ffmpeg yt-dlp
-
-# Linux
-# sudo apt install ffmpeg yt-dlp
-```
-
-### 启动 Whisper 服务器
-
-```bash
-# 终端 1: 启动守护进程
-npm start
-
-# 终端 2: 启动本地 Whisper 服务器
-python services/whisper/whisper-server.py
-
-# 或使用特定模型
-WHISPER_MODEL=small python services/whisper/whisper-server.py
-```
-
-服务器默认运行在 `http://127.0.0.1:5001`。
-
-### 使用方法
-
-```bash
-# 打开视频页面
-navigate url: "https://x.com/username/status/1234567890"
-
-# 转录视频
-speech_to_text tabId: <tab_id> language: "zh"
-```
-
-**参数：**
-- `tabId` — 包含视频的标签页（可选，自动检测活动标签页）
-- `videoUrl` — 直接视频链接（可选，从页面自动检测）
-- `language` — 转录语言代码（例如 `"en"`、`"ru"`、`"zh"`）
-
-**可用模型：** `tiny`、`base`（默认）、`small`、`medium`、`large` — 越大越准确但越慢。
-
-**M1 Mac 性能：**
-- `base` 模型：25分钟音频约 70 秒
-- `small` 模型：25分钟音频约 2 分钟（推荐）
-
-### 自动翻译
-
-添加 `translateTo` 参数自动翻译转录文本：
-
-```bash
-speech_to_text tabId: <tab_id> language: "en" translateTo: "zh"
-```
-
-或使用独立的 `translate` 工具翻译任何文本：
-
-```bash
-translate text: "Hello world" from: "en" to: "zh"
-```
-
-**支持的语言对：** argos-translate 支持的任何语言对（常见：en↔zh, en↔ru, en↔es, en↔fr, en↔de 等）
 
 ## 守护进程 REPL
 
@@ -254,7 +172,7 @@ OPENWEB_WS_URL=ws://192.168.1.100:10086/ws node mcp-server.js
 
 - **病毒分析 (VirusTotal)：** 源代码和扩展程序构建版本已验证为安全。 [分析报告 (0/70 安全/无毒)](https://www.virustotal.com/gui/file/0df903347798d335ab622f8cb27c13c38a086e1d2f5936c8d099840f76b82802?nocache=1)
 - **安全政策：** 请阅读我们的 [SECURITY.md](SECURITY.md) 以详细了解我们的威胁模型、本地主机绑定和来源验证。
-- **身份验证：** 设置 `OPENWEB_TOKEN` 以保护控制器连接（Bearer 令牌）
+- **身份验证：** 控制器必须提供令牌；首次启动时自动生成于 `~/.config/openweb/token`，也可用 `OPENWEB_TOKEN` 指定
 - 启用令牌时，守护进程拒绝不安全的 `ws://` 连接 — 请使用 `wss://`
 - SSE 传输也需要 `Authorization` 请求头中的 Bearer 令牌
 - 令牌比较使用 `crypto.timingSafeEqual` 防止时序攻击
@@ -268,11 +186,11 @@ openweb/
 │   └── daemon.js              # WebSocket 守护进程 + REPL + 安全
 ├── mcp/                       # MCP 服务器
 │   ├── server.js              # MCP 服务器核心
-│   ├── tools.js               # 工具定义（56 个工具）
-│   ├── composites.js          # 复合工作流（7 个工具）
+│   ├── tools.js               # 工具定义（41 个工具）
+│   ├── composites.js          # 复合工作流（5 个工具）
 │   ├── workflow-engine.js     # 工作流执行引擎
 │   └── prompts.js             # 提示词模板
-├── tools/                     # 工具实现（65 个文件）
+├── tools/                     # 工具实现
 │   ├── browser/               # 浏览器交互工具
 │   ├── security/              # 安全审计工具
 │   ├── network/               # 网络工具
@@ -286,8 +204,6 @@ openweb/
 ├── scripts/                   # 工具脚本
 │   ├── build.js               # 跨浏览器构建
 │   └── setup-mcp.js           # MCP 注册
-├── services/
-│   └── whisper/               # 本地 Whisper 服务器
 ├── config/                    # 清单配置
 ├── popup/                     # 扩展弹窗 UI
 ├── background.js              # Service Worker

@@ -30,13 +30,12 @@ navigate(url) → snapshot() → click/fill(@eN) → snapshot()/get_text()/evalu
 | Intent | Tool | Key Params | Quick Verify | Context |
 |---|---|---|---|---|
 | Fill plain text input | `fill` | `{selector: "@eN", value}` | `actualValue` matches input | Date fields: YYYY-MM-DD |
-| Fill combobox / autocomplete | `select_autocomplete` | `{selector: "@eN", text, delay: 100}` | `selectedValue` not empty | **Hidden** until `discover_tools("advanced")`. If empty → Degradation (c) |
+| Fill combobox / autocomplete | `select_autocomplete` | `{selector: "@eN", text, delay: 100}` | `selectedValue` not empty | If it returns `success: false` → Degradation (c) |
 | Manual keystroke entry | `click(@eN)` → `send_keys` perChar | `{text, perChar: true}` → ArrowDown → Enter | `snapshot()` | When autocomplete dropdown won't appear |
-| Natural humanized typing | `humanize` | `{selector: "@eN", text}` | `snapshot()` | For React/Vue fields that reject `fill` |
+| Keystroke typing into a field | `send_keys` | `{selector: "@eN", text, perChar: true, clear: true}` | `snapshot()` | For React/Vue fields that reject `fill` |
 | Set value via JS (last resort) | `evaluate` | JS that sets `.value` and dispatches event | `evaluate` reads back value | May not trigger site's listeners |
 | Select `<select>` option | `select` | `{selector, value}` | `evaluate` checks `.value` | — |
 | Upload file | `upload` | `{selector, files}` | `snapshot` shows filename | — |
-| Solve captcha | `solve_captcha` | `{apiKey}` or auto-detect | `captchas[].solved` is true | **Hidden** until `discover_tools("advanced")`. Uses 2Captcha API. Supports reCAPTCHA v2/v3, hCaptcha, FunCaptcha, Geetest, Turnstile, Yandex, KeyCaptcha, image, text. `CAPTCHA_API_KEY` from `.env` is auto-injected |
 
 ### Clicking & Pointing
 
@@ -54,7 +53,7 @@ navigate(url) → snapshot() → click/fill(@eN) → snapshot()/get_text()/evalu
 | Read visible page text | `get_text` | (no selector) | — | Strips markup |
 | Read clean formatted content | `get_markdown` | — | — | Strips non-content elements |
 | Read specific element text | `get_text` | `{selector: "@eN"}` | — | — |
-| Read metadata / scripts | `get_text` | `{format: "structured"}` | — | Returns JSON |
+| Read metadata / scripts | `get_text` | `{format: "meta"}` | — | Title, meta tags, scripts, stylesheets |
 | Read element raw HTML | `get_text` | `{selector: "@eN", format: "html"}` | — | Avoid full-page HTML |
 | Extract computed / JS-derived value | `evaluate` | JS expression returning value | — | Use when data spans multiple DOM nodes or is computed by JS |
 | Check element presence / state | `snapshot` | — | look for @e ref in tree | Fast, no text returned |
@@ -65,6 +64,7 @@ navigate(url) → snapshot() → click/fill(@eN) → snapshot()/get_text()/evalu
 | Intent | Tool | Key Params | Context |
 |---|---|---|---|
 | Wait for element to appear | `wait` | `{type: "selector", selector, timeout}` | Prefer specific: `[data-testid='result'], .search-result` |
+| Wait for element to disappear | `wait` | `{type: "stale", selector, timeout}` | Spinners, loading overlays |
 | Wait for navigation | `wait` | `{type: "navigation"}` | After clicking links / form submits |
 
 ### Device & Special
@@ -77,9 +77,8 @@ navigate(url) → snapshot() → click/fill(@eN) → snapshot()/get_text()/evalu
 | Send key combination | `send_keys` | `{keys: "Enter"}` | For Unicode text, use `send_keys({text})` with `text` param |
 | Type Unicode into focused element | `send_keys` | `{text}` | Prefer over `keys` for non-latin |
 | Get element coordinates | `get_element_bounds` | `{selector: "@eN"}` | — |
-| Drag & drop | `drag_drop` | `{source, target}` | **Hidden** until `discover_tools("diagnostics")` |
+| Drag & drop | `drag_drop` | `{source, target}` | Enable with `discover_tools({category: "page"})` |
 | Emulate mobile device | `emulate` | `{cmd: "device", device: "iphone_14"}` | Also supports geolocation & UA overrides |
-| Configure stealth | `stealth` | `{cmd: "enable"\|"disable"\|"status"\|"configure"\|"inject"}` | **Hidden** until `discover_tools("advanced")`. Patches navigator.webdriver, plugins, WebGL, canvas fingerprint |
 
 ### Session & Storage (via `state` tool)
 
@@ -104,11 +103,13 @@ navigate(url) → snapshot() → click/fill(@eN) → snapshot()/get_text()/evalu
 
 | Intent | Tool | Key Params | Context |
 |---|---|---|---|
-| Unlock hidden tools | `discover_tools` | `{category}` | **Must call before** using hidden tools |
-| List all categories | `discover_tools` | `{category: "all"}` | Returns compact overview |
-| — diagnostics | `discover_tools("diagnostics")` | unlocks: `console, dialog, emulate, scroll, wait, drag_drop, design_clone, dom_mutations, history` | — |
-| — audits | `discover_tools("audits")` | unlocks: `audit, security_scan, coverage` | — |
-| — advanced | `discover_tools("advanced")` | unlocks: `bookmark, extension, speech_to_text, translate, shadow_dom, iframe_list, service_worker, swagger_parser, color_palette, form_fill, dismiss_overlay, wait_stale, find_by_text, select_autocomplete, solve_captcha, stealth, extract_page, click_and_verify, ...` | — |
+| Enable a group of tools | `discover_tools` | `{category}` | Needed before using any tool below |
+| List the groups | `discover_tools` | `{}` | Short overview |
+| — workflows | `discover_tools({category: "workflows"})` | `smart_fill, login_flow, form_wizard, search_extract, multi_tab_extract` | Several steps in one call |
+| — page | `discover_tools({category: "page"})` | `dismiss_overlay, drag_drop, iframe_list, shadow_dom, get_element_bounds, save_as_pdf, find_tab` | — |
+| — session | `discover_tools({category: "session"})` | `state, emulate` | Cookies, storage, devices |
+| — audit | `discover_tools({category: "audit"})` | `audit, security_scan` | — |
+| — dev | `discover_tools({category: "dev"})` | `dom_mutations, service_worker, swagger_parser, design_clone, daemon_status` | — |
 
 ---
 
@@ -137,8 +138,6 @@ If @e ref goes stale → `snapshot()` first, then continue descent.
 | `send_keys: unknown key` | Unicode via `keys` param | Use `send_keys({text})` instead |
 | `fill()` → `comboboxDetected: true` | Autocomplete field | Degradation Level (b): `select_autocomplete` |
 | `select_autocomplete` → empty `selectedValue` | Dropdown not appearing | Increase delay → `snapshot()` → Level (c) |
-| `solve_captcha` → no captcha detected | Non-standard captcha or already solved | Specify type manually: `solve_captcha({type: "image", body: imgSrc})` for images, or `{type: "text", sitekey: question}` for text captchas |
-| `solve_captcha` → `no apiKey` | `CAPTCHA_API_KEY` not set | Add `CAPTCHA_API_KEY=your-key` to `.env` file and restart daemon |
 | `wait()` → timeout | Wrong selector or page not ready | Re-snapshot → pick real selector → retry |
 | Page shows error / gibberish | Invalid URL or blocked request | Level (b) or `navigate({newTab: true})` |
 
