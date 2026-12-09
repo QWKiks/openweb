@@ -7,4 +7,3 @@ export { BrokenLinksTool } from "../broken-links.js";
 export { FormAuditTool } from "../form-audit.js";
 export { PerformanceAuditTool } from "../performance-audit.js";
 export { SeoAuditTool } from "../seo-audit.js";
-export { CoverageTool } from "../coverage.js";
