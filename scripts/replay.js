@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { readToken } from "../src/auth.js";
 import { readFileSync } from "fs";
 import { WebSocket } from "ws";
 
@@ -32,7 +33,7 @@ let reqCounter = 0;
 let currentIdx = 0;
 
 ws.on("open", () => {
-  ws.send(JSON.stringify({ type: "register", timestamp: Date.now(), nonce: `replay-${Date.now()}` }));
+  ws.send(JSON.stringify({ type: "register", token: readToken(), timestamp: Date.now(), nonce: `replay-${Date.now()}` }));
 });
 
 ws.on("message", (raw) => {

@@ -37,7 +37,8 @@ OpenWeb acts as an execution bridge between local AI agents and web browsers. Th
 * **Mitigation**: 
   * OpenWeb separates read tools (like `snapshot`, `get_text`) from write/eval tools (like `click`, `fill`, `evaluate`).
   * We strongly advise users to monitor agent logs and avoid running agents with unrestricted tool-use on untrusted public websites.
-  * **Bearer Authentication**: When `OPENWEB_TOKEN` is configured, only authorized controllers can execute browser actions.
+  * **Bearer Authentication**: Only controllers holding the token can execute browser actions. A random token is created in `~/.config/openweb/token` on first run; `OPENWEB_TOKEN` overrides it. It does not protect against programs running as your own user.
+  * **Extension Pinning**: The first extension of each browser family to connect is remembered in `~/.config/openweb/extensions.json`. Delete that file after reinstalling the extension from another folder.
 
 ### 2. WebSocket & Origin Protection
 * **Threat**: A malicious website open in the user's browser attempts to connect to the local OpenWeb daemon running on port `10086` and send malicious commands.
@@ -59,9 +60,9 @@ OpenWeb acts as an execution bridge between local AI agents and web browsers. Th
 
 To ensure the highest level of security when running OpenWeb locally:
 
-1. **Enable Bearer Authentication**: Always run the daemon with a secure token:
+1. **Custom token (optional)**: To use your own token instead of the generated one, set it for both the daemon and the MCP server:
    ```bash
    OPENWEB_TOKEN="your-super-secure-random-token-here" npm start
    ```
-2. **Force Encrypted Connections (WSS)**: When `OPENWEB_TOKEN` is enabled, the daemon enforces TLS/WSS connections for remote controllers, protecting your transport from local network eavesdropping.
+2. **Loopback only**: The daemon binds to `127.0.0.1` and does not provide TLS. For remote access, use an SSH tunnel.
 3. **Check Your Origin Logs**: Monitor the startup logs (`LOG_FORMAT=json` or `DEBUG=daemon`) to audit connected extensions and controllers.

@@ -1,3 +1,4 @@
+import { readToken } from "../src/auth.js";
 import { WebSocket } from "ws";
 
 const args = process.argv.slice(2);
@@ -75,7 +76,7 @@ console.log(`  Connecting to daemon: ${daemonUrl}\n`);
 const ws = new WebSocket(daemonUrl);
 
 ws.on("open", () => {
-  ws.send(JSON.stringify({ type: "register", timestamp: Date.now(), nonce: `cloud-${Date.now()}` }));
+  ws.send(JSON.stringify({ type: "register", token: readToken(), timestamp: Date.now(), nonce: `cloud-${Date.now()}` }));
 });
 
 ws.on("message", (raw) => {

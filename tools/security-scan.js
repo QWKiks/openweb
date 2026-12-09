@@ -1,7 +1,6 @@
 import { attach, sendCommand } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
 import { VulnerabilityChainAnalyzer } from "./security-chain-analyzer.js";
-import { DeepSecurityAnalyzer } from "./security-deep-analyzer.js";
 import { SecurityHeadersChecker } from "./security-headers.js";
 import { ActiveSecurityTester } from "./security-active-tester.js";
 import { SecurityContextAnalyzer } from "./security-context.js";
@@ -11,6 +10,8 @@ import { NetworkTool } from "./network.js";
 import { SnapshotTool } from "./snapshot.js";
 import { ConsoleTool } from "./console.js";
 import { EvaluateTool } from "./evaluate.js";
+
+import { redactSecrets } from "../lib/redact.js";
 
 export class SecurityScanTool {
   name = "security_scan";
@@ -23,19 +24,23 @@ export class SecurityScanTool {
   }
 
   async runSecurityScan(args = {}) {
-    const { detailed = false } = args;
 
     const result = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
-        const report = {
-          url: window.location.href,
+        var report = {};
+        var _url = window.location.href;
+        var _protocol = window.location.protocol;
+        var _host = window.location.host;
+        var _isHTTPS = _protocol === 'https:';
+        var _isSecureContext = window.isSecureContext;
+        report = {
+          url: _url,
           timestamp: Date.now(),
-          protocol: window.location.protocol,
-          host: window.location.host,
-          isHTTPS: window.location.protocol === 'https:',
-          isSecureContext: window.isSecureContext,
+          protocol: _protocol,
+          host: _host,
+          isHTTPS: _isHTTPS,
+          isSecureContext: _isSecureContext,
           
-          // Security Headers (meta tags)
           headers: {
             csp: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || null,
             xFrameOptions: document.querySelector('meta[http-equiv="X-Frame-Options"]')?.getAttribute('content') || null,
@@ -43,7 +48,6 @@ export class SecurityScanTool {
             referrerPolicy: document.querySelector('meta[name="referrer"]')?.getAttribute('content') || null
           },
           
-          // Mixed Content
           mixedContent: {
             hasMixedContent: false,
             httpLinks: [],
@@ -52,7 +56,6 @@ export class SecurityScanTool {
             count: 0
           },
           
-          // Scripts
           scripts: {
             total: document.querySelectorAll('script').length,
             external: document.querySelectorAll('script[src]').length,
@@ -66,7 +69,6 @@ export class SecurityScanTool {
             }))
           },
           
-          // Stylesheets
           stylesheets: {
             total: document.querySelectorAll('link[rel="stylesheet"]').length,
             withIntegrity: document.querySelectorAll('link[rel="stylesheet"][integrity]').length,
@@ -77,7 +79,6 @@ export class SecurityScanTool {
             }))
           },
           
-          // Forms
           forms: {
             total: document.querySelectorAll('form').length,
             withAction: document.querySelectorAll('form[action]').length,
@@ -90,7 +91,6 @@ export class SecurityScanTool {
             }))
           },
           
-          // Input Fields
           inputs: {
             total: document.querySelectorAll('input, textarea').length,
             textInputs: document.querySelectorAll('input[type="text"], textarea').length,
@@ -104,7 +104,6 @@ export class SecurityScanTool {
             }))
           },
           
-          // Links
           links: {
             total: document.querySelectorAll('a').length,
             external: document.querySelectorAll('a[href^="http"]').length,
@@ -114,7 +113,6 @@ export class SecurityScanTool {
             dataLinks: Array.from(document.querySelectorAll('a[href^="data:"]')).map(a => a.href)
           },
           
-          // Iframes
           iframes: {
             total: document.querySelectorAll('iframe').length,
             withSandbox: document.querySelectorAll('iframe[sandbox]').length,
@@ -126,7 +124,6 @@ export class SecurityScanTool {
             }))
           },
           
-          // XSS Vulnerabilities
           xss: {
             hasDangerousMethods: false,
             hasInnerHtml: false,
@@ -135,11 +132,10 @@ export class SecurityScanTool {
             hasOuterHtml: false
           },
           
-          // Cookies
           cookies: {
             hasCookies: document.cookie.length > 0,
-            count: document.cookie.split(';').filter(c => c.trim()).length,
-            cookies: document.cookie.split(';').filter(c => c.trim())
+            count: document.cookie.split(';').filter(function(c) { return c.trim(); }).length,
+            cookies: document.cookie.split(';').filter(function(c) { return c.trim(); })
           },
           
           // Storage
@@ -173,12 +169,17 @@ export class SecurityScanTool {
           report.mixedContent.count = httpLinks.length + httpImages.length + httpScripts.length;
         }
         
+        // Store raw HTML for server-side analysis (truncated to prevent CDP serialization overflow)
+        const MAX_DOM_LEN = 500000;
+        report.bodyHTML = document.body.innerHTML.substring(0, MAX_DOM_LEN);
+        report.bodyText = document.body.textContent.substring(0, MAX_DOM_LEN);
+        
         // Check for dangerous JavaScript patterns
-        const bodyHTML = document.body.innerHTML;
-        report.xss.hasInnerHtml = bodyHTML.includes('innerHTML');
-        report.xss.hasEval = bodyHTML.includes('eval(') || bodyHTML.includes('Function(');
-        report.xss.hasDocumentWrite = bodyHTML.includes('document.write');
-        report.xss.hasOuterHtml = bodyHTML.includes('outerHTML');
+        const html = report.bodyHTML || '';
+        report.xss.hasInnerHtml = html.includes('innerHTML');
+        report.xss.hasEval = html.includes('eval(') || html.includes('Function(');
+        report.xss.hasDocumentWrite = html.includes('document.write');
+        report.xss.hasOuterHtml = html.includes('outerHTML');
         report.xss.hasDangerousMethods = report.xss.hasInnerHtml || report.xss.hasEval || report.xss.hasDocumentWrite || report.xss.hasOuterHtml;
 
         // Calculate basic risk score
@@ -200,6 +201,47 @@ export class SecurityScanTool {
           level: riskLevel
         };
 
+        // Additional data for server-side checks that need DOM access
+
+        report.allLinks = Array.from(document.querySelectorAll('a[href]')).map(a => a.getAttribute('href')).filter(Boolean);
+        report.resetLinks = Array.from(document.querySelectorAll('a[href]'))
+          .filter(a => ['reset', 'forgot', 'recover'].some(k => a.textContent.toLowerCase().includes(k)))
+          .map(a => a.getAttribute('href')).filter(Boolean);
+        report.allForms = Array.from(document.querySelectorAll('form')).map(f => {
+          const file = f.querySelector('input[type="file"]');
+          const password = f.querySelector('input[type="password"]');
+          const token = f.querySelector('input[type="hidden"][name*="token"], input[type="hidden"][name*="csrf"]');
+          const fields = Array.from(f.querySelectorAll('input, select, textarea'));
+          const text = f.textContent.toLowerCase();
+          return {
+            action: f.action || '',
+            method: f.method || '',
+            fieldNames: fields.map(i => i.name || i.id).filter(Boolean),
+            fieldCount: fields.length,
+            hasFileInput: !!file,
+            fileAccept: file ? file.getAttribute('accept') : null,
+            fileMultiple: !!file && file.hasAttribute('multiple'),
+            hasPassword: !!password,
+            hasUsername: !!f.querySelector('input[type="text"], input[type="email"], input[name*="user"], input[name*="email"]'),
+            passwordAutocomplete: password ? password.getAttribute('autocomplete') : null,
+            hasMFA: ['mfa', '2fa', 'two-factor', 'totp', 'sms', 'code'].some(k => text.includes(k)),
+            hasToken: !!token,
+            tokenValue: token ? token.value : null,
+          };
+        });
+        report.allInputs = Array.from(document.querySelectorAll('input[type="hidden"]')).map(i => ({
+          name: i.name,
+          value: i.value,
+        }));
+        report.allScripts = Array.from(document.querySelectorAll('script[src]')).map(s => s.src);
+        const MAX_INLINE_LEN = 200000;
+        report.inlineScriptsText = Array.from(document.querySelectorAll('script:not([src])')).map(s => s.textContent).join(' ').substring(0, MAX_INLINE_LEN);
+        report.cookies.raw = document.cookie;
+        report.storedValues = [];
+        try {
+          [localStorage, sessionStorage].forEach(s => { for (let i = 0; i < s.length; i++) report.storedValues.push(s.getItem(s.key(i))); });
+        } catch (e) { /* storage blocked */ }
+
         // Advanced checks and risk score will be calculated server-side
         report.advanced = {};
 
@@ -217,40 +259,43 @@ export class SecurityScanTool {
 
     
 
+
+    
+
     report.advanced = {
       cspBypass: this.checkCSPBypass(report),
-      corsMisconfig: this.checkCORSMisconfig(),
-      domXssSinks: this.checkDOMXssSinks(),
-      serviceWorker: this.checkServiceWorker(),
-      websockets: this.checkWebSockets(),
-      timingAttacks: this.checkTimingAttacks(),
-      prototypePollution: this.checkPrototypePollution(),
-      ssrfPatterns: this.checkSSRFPatterns(),
-      idorPatterns: this.checkIDORPatterns(),
-      csrfAnalysis: this.checkCSRFAnalysis(),
-      sessionCookieSecurity: this.checkSessionCookieSecurity(),
-      authenticationFlow: this.checkAuthenticationFlow(),
-      authorizationPatterns: this.checkAuthorizationPatterns(),
-      parameterTampering: this.checkParameterTampering(),
-      cacheHeaders: this.checkCacheHeaders(),
-      advancedClickjacking: this.checkAdvancedClickjacking(),
-      apiEndpoints: this.checkAPIEndpoints(),
-      raceConditions: this.checkRaceConditions(),
-      businessLogic: this.checkBusinessLogic(),
-      supplyChain: this.checkSupplyChain(),
-      errorHandling: this.checkErrorHandling(),
-      fileUploadSecurity: this.checkFileUploadSecurity(),
-      rateLimiting: this.checkRateLimiting(),
-      domXssAdvanced: this.checkDOMXssAdvanced(),
-      webCachePoisoning: this.checkWebCachePoisoning(),
-      graphqlSecurity: this.checkGraphQLSecurity(),
-      informationGathering: this.checkInformationGathering(),
-      sslTlsAnalysis: this.checkSSLTlsAnalysis(),
-      sqlInjection: this.checkSQLInjection(),
-      commandInjection: this.checkCommandInjection(),
-      jwtAnalysis: this.checkJWTAnalysis(),
-      oauthAnalysis: this.checkOAuthAnalysis(),
-      massAssignment: this.checkMassAssignment(),
+      corsMisconfig: this.checkCORSMisconfig(report),
+      domXssSinks: this.checkDOMXssSinks(report),
+      serviceWorker: this.checkServiceWorker(report),
+      websockets: this.checkWebSockets(report),
+      timingAttacks: this.checkTimingAttacks(report),
+      prototypePollution: this.checkPrototypePollution(report),
+      ssrfPatterns: this.checkSSRFPatterns(report),
+      idorPatterns: this.checkIDORPatterns(report),
+      csrfAnalysis: this.checkCSRFAnalysis(report),
+      sessionCookieSecurity: this.checkSessionCookieSecurity(report),
+      authenticationFlow: this.checkAuthenticationFlow(report),
+      authorizationPatterns: this.checkAuthorizationPatterns(report),
+      parameterTampering: this.checkParameterTampering(report),
+      cacheHeaders: this.checkCacheHeaders(report),
+      advancedClickjacking: this.checkAdvancedClickjacking(report),
+      apiEndpoints: this.checkAPIEndpoints(report),
+      raceConditions: this.checkRaceConditions(report),
+      businessLogic: this.checkBusinessLogic(report),
+      supplyChain: this.checkSupplyChain(report),
+      errorHandling: this.checkErrorHandling(report),
+      fileUploadSecurity: this.checkFileUploadSecurity(report),
+      rateLimiting: this.checkRateLimiting(report),
+      domXssAdvanced: this.checkDOMXssAdvanced(report),
+      webCachePoisoning: this.checkWebCachePoisoning(report),
+      graphqlSecurity: this.checkGraphQLSecurity(report),
+      informationGathering: this.checkInformationGathering(report),
+      sslTlsAnalysis: this.checkSSLTlsAnalysis(report),
+      sqlInjection: this.checkSQLInjection(report),
+      commandInjection: this.checkCommandInjection(report),
+      jwtAnalysis: this.checkJWTAnalysis(report),
+      oauthAnalysis: this.checkOAuthAnalysis(report),
+      massAssignment: this.checkMassAssignment(report),
     };
 
     
@@ -277,8 +322,8 @@ export class SecurityScanTool {
     report.recommendations = this.generateRecommendations(report);
 
     // Framework detection
-    report.framework = this.detectFramework();
-    report.frameworkChecks = this.getFrameworkSpecificChecks(report.framework);
+    report.framework = this.detectFramework(report);
+    report.frameworkChecks = this.getFrameworkSpecificChecks(report.framework, report.bodyHTML);
 
     // HTTP Headers check
     const headersChecker = new SecurityHeadersChecker();
@@ -447,16 +492,16 @@ export class SecurityScanTool {
       report.infrastructureDeep = await this.runInfrastructureDeepTests();
 
       // Penetration Testing Mode (Level 21)
-      report.penetrationTesting = await this.runPenetrationTesting(report);
+      report.penetrationTesting = await this.runPenetrationTesting();
 
       // Threat Intelligence (Level 22)
       report.threatIntelligence = await this.runThreatIntelligence();
 
       // Compliance Reporting (Level 23)
-      report.compliance = await this.runComplianceCheck(report);
+      report.compliance = await this.runComplianceCheck();
 
       // Continuous Monitoring (Level 24)
-      report.continuousMonitoring = await this.runContinuousMonitoring(report);
+      report.continuousMonitoring = await this.runContinuousMonitoring();
 
       // Storage Security (Level 25)
       report.storageSecurity = await this.runStorageSecurity();
@@ -547,6 +592,29 @@ export class SecurityScanTool {
 
     // Historical comparison
     report.historicalComparison = this.generateHistoricalComparison(report);
+
+    // Raw page data is only needed for analysis; it holds tokens and must not reach the client.
+    let browserCookies = [];
+    try {
+      browserCookies = (await sendCommand("Network.getCookies"))?.cookies || [];
+    } catch { /* cookie access unavailable */ }
+    const secrets = [
+      ...browserCookies.map(c => c.value),
+      ...String(report.cookies?.raw || '').split(';').map(c => c.slice(c.indexOf('=') + 1).trim()),
+      ...(report.allInputs || []).map(i => i.value),
+      ...(report.storedValues || []),
+    ];
+    for (const key of ['bodyHTML', 'bodyText', 'inlineScriptsText', 'allLinks', 'resetLinks', 'allForms', 'allInputs', 'allScripts', 'storedValues']) {
+      delete report[key];
+    }
+    delete report.cookies?.raw;
+    if (report.cookies?.cookies) {
+      report.cookies.cookies = report.cookies.cookies.map(c => `${c.split('=')[0].trim()}=[redacted]`);
+    }
+    for (const field of report.advanced?.parameterTampering?.hiddenFields || []) {
+      field.value = '[redacted]';
+    }
+    redactSecrets(report, secrets);
 
     return report;
   }
@@ -769,25 +837,21 @@ export class SecurityScanTool {
     return bypass;
   }
 
-  checkCORSMisconfig() {
+  checkCORSMisconfig(report) {
     const misconfig = {
       hasMisconfig: false,
       issues: []
     };
 
-    
+    const html = report.bodyHTML || '';
 
-    
-
-    const fetchCalls = document.body.innerHTML.match(/fetch\s*\(/g) || [];
+    const fetchCalls = html.match(/fetch\s*\(/g) || [];
     if (fetchCalls.length > 0) {
       misconfig.hasMisconfig = true;
       misconfig.issues.push(`${fetchCalls.length} fetch() calls detected - verify CORS headers`);
     }
 
-    
-
-    const xhrCalls = document.body.innerHTML.match(/XMLHttpRequest/g) || [];
+    const xhrCalls = html.match(/XMLHttpRequest/g) || [];
     if (xhrCalls.length > 0) {
       misconfig.hasMisconfig = true;
       misconfig.issues.push(`${xhrCalls.length} XMLHttpRequest calls detected - verify CORS headers`);
@@ -796,13 +860,13 @@ export class SecurityScanTool {
     return misconfig;
   }
 
-  checkDOMXssSinks() {
+  checkDOMXssSinks(report) {
     const sinks = {
       hasSinks: false,
       dangerousSinks: []
     };
 
-    const bodyHTML = document.body.innerHTML;
+    const html = report.bodyHTML || '';
 
     
 
@@ -817,12 +881,11 @@ export class SecurityScanTool {
       { pattern: 'setTimeout(', name: 'setTimeout() with string sink' },
       { pattern: 'setInterval(', name: 'setInterval() with string sink' },
       { pattern: 'location.hash', name: 'location.hash sink' },
-      { pattern: 'location.search', name: 'location.search sink' },
-      { pattern: 'document.cookie', name: 'document.cookie sink' }
+      { pattern: 'location.search', name: 'location.search sink' }
     ];
 
     for (const sink of sinkPatterns) {
-      if (bodyHTML.includes(sink.pattern)) {
+      if (html.includes(sink.pattern)) {
         sinks.hasSinks = true;
         sinks.dangerousSinks.push(sink.name);
       }
@@ -831,35 +894,28 @@ export class SecurityScanTool {
     return sinks;
   }
 
-  checkServiceWorker() {
+  checkServiceWorker(report) {
     const sw = {
       hasIssues: false,
       registered: false,
       scopeIssues: []
     };
 
-    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+    if (report.bodyHTML && report.bodyHTML.includes('serviceWorker')) {
       sw.registered = true;
-      
-      
-
-      if (window.location.pathname.includes('/')) {
-        sw.hasIssues = true;
-        sw.scopeIssues.push('Service worker registered at root - check scope boundaries');
-      }
     }
 
     return sw;
   }
 
-  checkWebSockets() {
+  checkWebSockets(report) {
     const ws = {
       hasIssues: false,
       webSockets: [],
       issues: []
     };
 
-    const bodyHTML = document.body.innerHTML;
+    const html = report.bodyHTML || '';
     
     
 
@@ -870,7 +926,7 @@ export class SecurityScanTool {
     ];
 
     for (const pattern of wsPatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches && matches.length > 0) {
         ws.hasIssues = true;
         ws.webSockets.push(`${matches.length} WebSocket connections detected`);
@@ -881,13 +937,13 @@ export class SecurityScanTool {
     return ws;
   }
 
-  checkTimingAttacks() {
+  checkTimingAttacks(report) {
     const timing = {
       hasTimingLeaks: false,
       patterns: []
     };
 
-    const bodyHTML = document.body.innerHTML;
+    const html = report.bodyHTML || '';
 
     const timingPatterns = [
       { pattern: /highResolutionTiming|performance\.mark|performance\.measure/g, name: 'High-res performance API' },
@@ -895,7 +951,7 @@ export class SecurityScanTool {
     ];
 
     for (const { pattern, name } of timingPatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches && matches.length > 0) {
         timing.hasTimingLeaks = true;
         timing.patterns.push(`${matches.length} ${name} usage`);
@@ -905,13 +961,13 @@ export class SecurityScanTool {
     return timing;
   }
 
-  checkPrototypePollution() {
+  checkPrototypePollution(report) {
     const pollution = {
       hasPollution: false,
       patterns: []
     };
 
-    const bodyHTML = document.body.innerHTML;
+    const html = report.bodyHTML || '';
 
     const pollutionPatterns = [
       /__proto__/g,
@@ -924,7 +980,7 @@ export class SecurityScanTool {
     ];
 
     for (const pattern of pollutionPatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches && matches.length > 0) {
         pollution.hasPollution = true;
         pollution.patterns.push(`${matches.length} potential prototype pollution: ${pattern}`);
@@ -934,13 +990,13 @@ export class SecurityScanTool {
     return pollution;
   }
 
-  checkSSRFPatterns() {
+  checkSSRFPatterns(report) {
     const ssrf = {
       hasPatterns: false,
       patterns: []
     };
 
-    const bodyHTML = document.body.innerHTML;
+    const html = report.bodyHTML || '';
 
     
 
@@ -956,7 +1012,7 @@ export class SecurityScanTool {
     ];
 
     for (const pattern of ssrfPatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches && matches.length > 0) {
         ssrf.hasPatterns = true;
         ssrf.patterns.push(`${matches.length} potential SSRF vectors: ${pattern}`);
@@ -966,14 +1022,14 @@ export class SecurityScanTool {
     return ssrf;
   }
 
-  checkIDORPatterns() {
+  checkIDORPatterns(report) {
     const idor = {
       hasPatterns: false,
       issues: [],
       endpoints: []
     };
 
-    const url = window.location.href;
+    const url = report.url || '';
 
     const idorPatterns = [
       /\/api\/(users|files|documents|orders|invoices|products|posts|comments|messages)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
@@ -988,9 +1044,8 @@ export class SecurityScanTool {
       }
     }
 
-    const links = document.querySelectorAll('a[href]');
-    for (const link of links) {
-      const href = link.getAttribute('href');
+    const links = report.allLinks || [];
+    for (const href of links) {
       if (href && /\/(user|account|order|invoice|profile)\/\d+$/.test(href)) {
         idor.hasPatterns = true;
         idor.endpoints.push(href);
@@ -1001,45 +1056,39 @@ export class SecurityScanTool {
     return idor;
   }
 
-  checkCSRFAnalysis() {
+  checkCSRFAnalysis(report) {
     const csrf = {
       hasIssues: false,
       issues: [],
       tokens: []
     };
 
-    const forms = document.querySelectorAll('form');
-    
+    const forms = report.allForms || [];
+
     for (const form of forms) {
-      const tokenInput = form.querySelector('input[type="hidden"][name*="token"], input[type="hidden"][name*="csrf"]');
-      
-      if (!tokenInput) {
+      if (!form.hasToken) {
         csrf.hasIssues = true;
         csrf.issues.push(`Form without CSRF token: ${form.action || 'current'}`);
-      } else {
-        const tokenValue = tokenInput.value;
-        csrf.tokens.push({
-          form: form.action || 'current',
-          tokenLength: tokenValue.length,
-          tokenEntropy: this.calculateEntropy(tokenValue)
-        });
-        
-        // Check for weak tokens
-        if (tokenValue.length < 16) {
-          csrf.hasIssues = true;
-          csrf.issues.push(`Weak CSRF token length: ${tokenValue.length}`);
-        }
-        if (this.calculateEntropy(tokenValue) < 2.0) {
-          csrf.hasIssues = true;
-          csrf.issues.push('Low entropy CSRF token');
-        }
+        continue;
+      }
+
+      const value = form.tokenValue || '';
+      const entropy = this.calculateEntropy(value);
+      csrf.tokens.push({ form: form.action || 'current', tokenLength: value.length, tokenEntropy: entropy });
+      if (value.length < 16) {
+        csrf.hasIssues = true;
+        csrf.issues.push(`Weak CSRF token length: ${value.length}`);
+      }
+      if (entropy < 2.0) {
+        csrf.hasIssues = true;
+        csrf.issues.push('Low entropy CSRF token');
       }
     }
 
     return csrf;
   }
 
-  checkSessionCookieSecurity() {
+  checkSessionCookieSecurity(report) {
     const cookieSecurity = {
       hasIssues: false,
       issues: [],
@@ -1047,7 +1096,7 @@ export class SecurityScanTool {
       note: 'Cookie attributes (Secure, HttpOnly, SameSite) cannot be fully verified from client-side JavaScript. Use CDP Network.getCookies for full analysis.'
     };
 
-    const rawCookies = document.cookie.split(';').filter(c => c.trim());
+    const rawCookies = typeof report.cookies?.raw === 'string' ? report.cookies.raw.split(';').filter(c => c.trim()) : (report.cookies?.raw || []);
     
     for (const cookie of rawCookies) {
       const trimmed = cookie.trim();
@@ -1089,7 +1138,7 @@ export class SecurityScanTool {
     return cookieSecurity;
   }
 
-  checkAuthenticationFlow() {
+  checkAuthenticationFlow(report) {
     const auth = {
       hasIssues: false,
       issues: [],
@@ -1097,54 +1146,31 @@ export class SecurityScanTool {
       passwordResetLinks: []
     };
 
-    // Check for login forms
-    const loginForms = document.querySelectorAll('form');
-    for (const form of loginForms) {
-      const passwordInput = form.querySelector('input[type="password"]');
-      const usernameInput = form.querySelector('input[type="text"], input[type="email"], input[name*="user"], input[name*="email"]');
-      
-      if (passwordInput && usernameInput) {
-        const loginForm = {
-          action: form.action || 'current',
-          hasAutocomplete: passwordInput.hasAttribute('autocomplete'),
-          autocompleteValue: passwordInput.getAttribute('autocomplete'),
-          hasMFA: false
-        };
-
-        // Check for MFA indicators
-        const mfaKeywords = ['mfa', '2fa', 'two-factor', 'totp', 'sms', 'code'];
-        const formText = form.textContent.toLowerCase();
-        loginForm.hasMFA = mfaKeywords.some(keyword => formText.includes(keyword));
-
-        auth.loginForms.push(loginForm);
-
-        if (!loginForm.hasAutocomplete || loginForm.autocompleteValue === 'on') {
-          auth.hasIssues = true;
-          auth.issues.push('Password field with autocomplete enabled');
-        }
-
-        if (!loginForm.hasMFA) {
-          auth.hasIssues = true;
-          auth.issues.push('Login form without MFA');
-        }
+    for (const form of report.allForms || []) {
+      if (!form.hasPassword || !form.hasUsername) continue;
+      const autocompleteValue = form.passwordAutocomplete;
+      auth.loginForms.push({
+        action: form.action || 'current',
+        hasAutocomplete: autocompleteValue !== null,
+        autocompleteValue,
+        hasMFA: form.hasMFA,
+      });
+      if (autocompleteValue === null || autocompleteValue === 'on') {
+        auth.hasIssues = true;
+        auth.issues.push('Password field with autocomplete enabled');
+      }
+      if (!form.hasMFA) {
+        auth.hasIssues = true;
+        auth.issues.push('Login form without MFA');
       }
     }
 
-    // Check for password reset links
-    const links = document.querySelectorAll('a[href]');
-    for (const link of links) {
-      const href = link.getAttribute('href');
-      const text = link.textContent.toLowerCase();
-      
-      if (href && (text.includes('reset') || text.includes('forgot') || text.includes('recover'))) {
-        auth.passwordResetLinks.push(href);
-      }
-    }
+    auth.passwordResetLinks.push(...(report.resetLinks || []));
 
     return auth;
   }
 
-  checkAuthorizationPatterns() {
+  checkAuthorizationPatterns(report) {
     const authz = {
       hasIssues: false,
       issues: [],
@@ -1152,8 +1178,8 @@ export class SecurityScanTool {
       rolePatterns: []
     };
 
-    const url = window.location.href;
-    const bodyHTML = document.body.innerHTML;
+    const url = report.url || '';
+    const html = report.bodyHTML || '';
 
     // Check for admin endpoints
     const adminPatterns = [
@@ -1171,9 +1197,8 @@ export class SecurityScanTool {
     }
 
     // Check for role-based access patterns in links
-    const links = document.querySelectorAll('a[href]');
-    for (const link of links) {
-      const href = link.getAttribute('href');
+    const allLinks = report.allLinks || [];
+    for (const href of allLinks) {
       if (href && href.match(/\/(admin|user|moderator|manager)/)) {
         authz.rolePatterns.push(href);
       }
@@ -1187,7 +1212,7 @@ export class SecurityScanTool {
     ];
 
     for (const pattern of apiKeyPatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches) {
         authz.hasIssues = true;
         authz.issues.push(`Potential API key exposure: ${matches.length} matches`);
@@ -1197,7 +1222,7 @@ export class SecurityScanTool {
     return authz;
   }
 
-  checkParameterTampering() {
+  checkParameterTampering(report) {
     const tampering = {
       hasIssues: false,
       issues: [],
@@ -1205,11 +1230,11 @@ export class SecurityScanTool {
       cookieParams: []
     };
 
-    // Check for hidden fields
-    const hiddenFields = document.querySelectorAll('input[type="hidden"]');
+    // Check for hidden fields (from report)
+    const hiddenFields = report.allInputs || [];
     for (const field of hiddenFields) {
-      const fieldName = field.name.toLowerCase();
-      const fieldValue = field.value;
+      const fieldName = (field.name || '').toLowerCase();
+      const fieldValue = field.value || '';
       
       tampering.hiddenFields.push({
         name: field.name,
@@ -1224,9 +1249,9 @@ export class SecurityScanTool {
     }
 
     // Check cookie parameters
-    const cookies = document.cookie.split(';').filter(c => c.trim());
+    const cookies = typeof report.cookies?.raw === 'string' ? report.cookies.raw.split(';').filter(c => c.trim()) : (report.cookies?.raw || []);
     for (const cookie of cookies) {
-      const [name, value] = cookie.trim().split('=');
+      const [name] = cookie.trim().split('=');
       const cookieName = name.toLowerCase();
       
       if (cookieName.includes('role') || cookieName.includes('user') || cookieName.includes('admin')) {
@@ -1239,7 +1264,7 @@ export class SecurityScanTool {
     return tampering;
   }
 
-  checkCacheHeaders() {
+  checkCacheHeaders(report) {
     const cache = {
       hasIssues: false,
       issues: [],
@@ -1248,11 +1273,11 @@ export class SecurityScanTool {
 
     // This would need to check HTTP response headers
     // For now, we check for cache-related meta tags
-    const metaNoCache = document.querySelector('meta[http-equiv="Cache-Control"]');
-    const metaPragma = document.querySelector('meta[http-equiv="Pragma"]');
-    const metaExpires = document.querySelector('meta[http-equiv="Expires"]');
+    const metaNoCache = (report.meta?.metaTags || []).find(m => m.name === 'Cache-Control');
+    const metaPragma = (report.meta?.metaTags || []).find(m => m.name === 'Pragma');
+    const metaExpires = (report.meta?.metaTags || []).find(m => m.name === 'Expires');
 
-    if (!metaNoCache && !metaPragma) {
+    if (!metaNoCache && !metaPragma && !metaExpires) {
       cache.hasIssues = true;
       cache.issues.push('Missing cache control meta tags');
     }
@@ -1260,7 +1285,7 @@ export class SecurityScanTool {
     return cache;
   }
 
-  checkAdvancedClickjacking() {
+  checkAdvancedClickjacking(report) {
     const clickjack = {
       hasIssues: false,
       issues: [],
@@ -1268,17 +1293,17 @@ export class SecurityScanTool {
       dragDrop: false
     };
 
-    const bodyHTML = document.body.innerHTML;
+    const html = report.bodyHTML || '';
 
     // Check for pointer-events manipulation
-    if (bodyHTML.includes('pointer-events') || bodyHTML.includes('pointerEvents')) {
+    if (html.includes('pointer-events') || html.includes('pointerEvents')) {
       clickjack.pointerEvents = true;
       clickjack.hasIssues = true;
       clickjack.issues.push('Pointer events manipulation detected');
     }
 
     // Check for drag-and-drop functionality
-    if (bodyHTML.includes('ondrag') || bodyHTML.includes('ondrop')) {
+    if (html.includes('ondrag') || html.includes('ondrop')) {
       clickjack.dragDrop = true;
       clickjack.hasIssues = true;
       clickjack.issues.push('Drag-and-drop functionality detected');
@@ -1287,7 +1312,7 @@ export class SecurityScanTool {
     return clickjack;
   }
 
-  checkAPIEndpoints() {
+  checkAPIEndpoints(report) {
     const api = {
       hasEndpoints: false,
       endpoints: [],
@@ -1295,8 +1320,8 @@ export class SecurityScanTool {
       graphql: false
     };
 
-    const bodyHTML = document.body.innerHTML;
-    const url = window.location.href;
+    const html = report.bodyHTML || '';
+    const url = report.url || '';
 
     // Check for REST API patterns
     const restPatterns = [
@@ -1313,7 +1338,7 @@ export class SecurityScanTool {
     }
 
     // Check for GraphQL
-    if (bodyHTML.includes('graphql') || bodyHTML.includes('/graphql')) {
+    if (html.includes('graphql') || html.includes('/graphql')) {
       api.graphql = true;
       api.hasEndpoints = true;
     }
@@ -1325,7 +1350,7 @@ export class SecurityScanTool {
     ];
 
     for (const pattern of fetchPatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches) {
         api.hasEndpoints = true;
         api.endpoints.push(`${matches.length} API calls detected`);
@@ -1335,13 +1360,13 @@ export class SecurityScanTool {
     return api;
   }
 
-  checkRaceConditions() {
+  checkRaceConditions(report) {
     const race = {
       hasIndicators: false,
       indicators: []
     };
 
-    const bodyHTML = document.body.innerHTML;
+    const html = report.bodyHTML || '';
 
     const racePatterns = [
       { pattern: /Promise\.all\s*\(\s*\[/g, name: 'Parallel Promise.all with array' },
@@ -1349,7 +1374,7 @@ export class SecurityScanTool {
     ];
 
     for (const { pattern, name } of racePatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches && matches.length > 0) {
         race.hasIndicators = true;
         race.indicators.push(`${matches.length} ${name}`);
@@ -1359,13 +1384,13 @@ export class SecurityScanTool {
     return race;
   }
 
-  checkBusinessLogic() {
+  checkBusinessLogic(report) {
     const logic = {
       hasPatterns: false,
       patterns: []
     };
 
-    const bodyHTML = document.body.innerHTML;
+    const html = report.bodyHTML || '';
 
     
 
@@ -1380,7 +1405,7 @@ export class SecurityScanTool {
     ];
 
     for (const pattern of logicPatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches) {
         logic.hasPatterns = true;
         logic.patterns.push(`${matches.length} business logic patterns: ${pattern}`);
@@ -1390,28 +1415,26 @@ export class SecurityScanTool {
     return logic;
   }
 
-  checkSupplyChain() {
+  checkSupplyChain(report) {
     const supply = {
       hasIssues: false,
       issues: [],
       externalLibraries: []
     };
 
-    const scripts = document.querySelectorAll('script[src]');
+    const scripts = report.scripts?.externalScripts || [];
     
     for (const script of scripts) {
       const src = script.src;
-      
-      
 
       if (src.includes('cdn') || src.includes('cdnjs') || src.includes('unpkg') || src.includes('jsdelivr')) {
         supply.externalLibraries.push({
           src: src,
           type: 'CDN',
-          hasIntegrity: script.hasAttribute('integrity')
+          hasIntegrity: script.hasIntegrity
         });
         
-        if (!script.hasAttribute('integrity')) {
+        if (!script.hasIntegrity) {
           supply.hasIssues = true;
           supply.issues.push(`CDN script without SRI: ${src}`);
         }
@@ -1421,13 +1444,13 @@ export class SecurityScanTool {
     return supply;
   }
 
-  checkErrorHandling() {
+  checkErrorHandling(report) {
     const error = {
       hasLeaks: false,
       leaks: []
     };
 
-    const bodyHTML = document.body.innerHTML;
+    const html = report.bodyHTML || '';
 
     
 
@@ -1439,7 +1462,7 @@ export class SecurityScanTool {
     ];
 
     for (const pattern of errorPatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches && matches.length > 5) {
         error.hasLeaks = true;
         error.leaks.push(`${matches.length} debug statements: ${pattern}`);
@@ -1456,7 +1479,7 @@ export class SecurityScanTool {
     return Math.log2(charset.size) * (len / Math.max(len, 1));
   }
 
-  checkFileUploadSecurity() {
+  checkFileUploadSecurity(report) {
     const upload = {
       hasIssues: false,
       issues: [],
@@ -1464,29 +1487,20 @@ export class SecurityScanTool {
       fileTypes: []
     };
 
-    
-
-    const forms = document.querySelectorAll('form');
+    const forms = report.allForms || [];
     for (const form of forms) {
-      const fileInput = form.querySelector('input[type="file"]');
-      
-      if (fileInput) {
-        const accept = fileInput.getAttribute('accept');
-        const multiple = fileInput.hasAttribute('multiple');
-        
+      if (form.hasFileInput) {
         upload.uploadForms.push({
           action: form.action || 'current',
-          hasAccept: !!accept,
-          acceptValue: accept || 'any',
-          hasMultiple: multiple
+          hasAccept: !!form.fileAccept,
+          acceptValue: form.fileAccept || 'any',
+          hasMultiple: form.fileMultiple,
         });
-
-        if (!accept) {
+        if (!form.fileAccept) {
           upload.hasIssues = true;
           upload.issues.push('File upload without accept attribute');
         }
-
-        if (multiple) {
+        if (form.fileMultiple) {
           upload.hasIssues = true;
           upload.issues.push('Multiple file upload enabled');
         }
@@ -1495,7 +1509,7 @@ export class SecurityScanTool {
 
     
 
-    const bodyHTML = document.body.innerHTML;
+    const html = report.bodyHTML || '';
     const fileTypePatterns = [
       /\.png|\.jpg|\.jpeg|\.gif/gi,
       /\.pdf|\.doc|\.docx|\.xls/gi,
@@ -1504,7 +1518,7 @@ export class SecurityScanTool {
     ];
 
     for (const pattern of fileTypePatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches) {
         upload.fileTypes.push(`${matches.length} file type patterns: ${pattern}`);
       }
@@ -1513,14 +1527,14 @@ export class SecurityScanTool {
     return upload;
   }
 
-  checkRateLimiting() {
+  checkRateLimiting(report) {
     const rateLimit = {
       hasIndicators: false,
       indicators: [],
       headers: []
     };
 
-    const bodyText = document.body.textContent || '';
+    const bodyText = report.bodyText || '';
 
     const rateLimitPatterns = [
       { pattern: /rate[- ]?limit(?:ed|ing)?/gi, name: 'Rate limit text' },
@@ -1540,13 +1554,13 @@ export class SecurityScanTool {
     return rateLimit;
   }
 
-  checkDOMXssAdvanced() {
+  checkDOMXssAdvanced(report) {
     const domXss = {
       hasVectors: false,
       vectors: []
     };
 
-    const bodyHTML = document.body.innerHTML;
+    const html = report.bodyHTML || '';
 
     
 
@@ -1564,31 +1578,23 @@ export class SecurityScanTool {
     ];
 
     for (const pattern of domXssPatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches && matches.length > 0) {
         domXss.hasVectors = true;
         domXss.vectors.push(`${matches.length} DOM XSS vectors: ${pattern}`);
       }
     }
 
-    
-
-    if (bodyHTML.includes('self') || bodyHTML.includes('this')) {
-      domXss.hasVectors = true;
-      domXss.vectors.push('Potential self-XSS patterns detected');
-    }
-
     return domXss;
   }
 
-  checkWebCachePoisoning() {
+  checkWebCachePoisoning(report) {
     const cachePoison = {
       hasVectors: false,
       vectors: []
     };
 
-    const scripts = document.querySelectorAll('script:not([src])');
-    const scriptText = Array.from(scripts).map(s => s.textContent).join(' ');
+    const scriptText = report.inlineScriptsText || '';
 
     const cachePoisonPatterns = [
       { pattern: /X-Original-URL|X-Rewrite-URL/g, name: 'Path normalization headers in JS' },
@@ -1606,7 +1612,7 @@ export class SecurityScanTool {
     return cachePoison;
   }
 
-  checkGraphQLSecurity() {
+  checkGraphQLSecurity(report) {
     const graphql = {
       hasIssues: false,
       issues: [],
@@ -1614,11 +1620,11 @@ export class SecurityScanTool {
       queryDepth: false
     };
 
-    const bodyHTML = document.body.innerHTML;
+    const html = report.bodyHTML || '';
 
     
 
-    if (bodyHTML.includes('__schema') || bodyHTML.includes('__type') || bodyHTML.includes('introspection')) {
+    if (html.includes('__schema') || html.includes('__type') || html.includes('introspection')) {
       graphql.introspection = true;
       graphql.hasIssues = true;
       graphql.issues.push('GraphQL introspection may be enabled');
@@ -1626,7 +1632,7 @@ export class SecurityScanTool {
 
     
 
-    if (bodyHTML.includes('fragment') || bodyHTML.includes('query depth')) {
+    if (html.includes('fragment') || html.includes('query depth')) {
       graphql.queryDepth = true;
       graphql.hasIssues = true;
       graphql.issues.push('Potential GraphQL depth analysis issues');
@@ -1634,7 +1640,7 @@ export class SecurityScanTool {
 
     
 
-    if (bodyHTML.includes('batch') || bodyHTML.includes('parallel')) {
+    if (html.includes('batch') || html.includes('parallel')) {
       graphql.hasIssues = true;
       graphql.issues.push('Potential N+1 query patterns');
     }
@@ -1642,7 +1648,7 @@ export class SecurityScanTool {
     return graphql;
   }
 
-  checkInformationGathering() {
+  checkInformationGathering(report) {
     const recon = {
       hasFindings: false,
       findings: [],
@@ -1650,7 +1656,7 @@ export class SecurityScanTool {
       comments: []
     };
 
-    const bodyHTML = document.body.innerHTML;
+    const html = report.bodyHTML || '';
 
     const commentPatterns = [
       /<!--.*TODO.*-->/gi,
@@ -1661,7 +1667,7 @@ export class SecurityScanTool {
     ];
 
     for (const pattern of commentPatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches) {
         recon.comments.push(matches[0].substring(0, 80));
         recon.hasFindings = true;
@@ -1674,7 +1680,7 @@ export class SecurityScanTool {
     ];
 
     for (const { pattern, name } of versionPatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches) {
         recon.technologies.push(`${name}: ${matches[0].substring(0, 60)}`);
         recon.hasFindings = true;
@@ -1684,13 +1690,15 @@ export class SecurityScanTool {
     return recon;
   }
 
-  checkSSLTlsAnalysis() {
+  checkSSLTlsAnalysis(report) {
+    const isHTTPS = report.isHTTPS || false;
+    const isSecureContext = report.isSecureContext || false;
     const ssl = {
       hasIssues: false,
       issues: [],
-      protocol: window.location.protocol,
-      isHTTPS: window.location.protocol === 'https:',
-      isSecureContext: window.isSecureContext,
+      protocol: report.protocol || 'unknown',
+      isHTTPS,
+      isSecureContext,
       certificate: {
         valid: false,
         issuer: null,
@@ -1713,12 +1721,9 @@ export class SecurityScanTool {
 
     
 
-    const metaTags = document.querySelectorAll('meta');
+    const metaTags = report.meta?.metaTags || [];
     for (const meta of metaTags) {
-      const httpEquiv = meta.getAttribute('http-equiv');
-      const content = meta.getAttribute('content');
-      
-      if (httpEquiv && httpEquiv.toLowerCase() === 'strict-transport-security' && content) {
+      if (meta.name && meta.name.toLowerCase() === 'strict-transport-security' && meta.content) {
         ssl.certificate.valid = true;
       }
     }
@@ -1726,7 +1731,7 @@ export class SecurityScanTool {
     return ssl;
   }
 
-  checkSQLInjection() {
+  checkSQLInjection(report) {
     const sqli = {
       hasPatterns: false,
       issues: [],
@@ -1734,7 +1739,7 @@ export class SecurityScanTool {
       errorDisclosure: false
     };
 
-    const bodyText = document.body.textContent || '';
+    const bodyText = report.bodyText || '';
 
     const errorPatterns = [
       /SQL syntax.*MySQL/i,
@@ -1764,33 +1769,25 @@ export class SecurityScanTool {
       }
     }
 
-    const forms = document.querySelectorAll('form');
+    const forms = report.allForms || [];
     for (const form of forms) {
-      const inputs = form.querySelectorAll('input, select, textarea');
-      for (const input of inputs) {
-        const name = input.name || input.id;
-        if (name) {
-          sqli.parameters.push(name);
-        }
-      }
+      sqli.parameters.push(...(form.fieldNames || []));
     }
-
-    const urlParams = new URLSearchParams(window.location.search);
-    for (const param of urlParams) {
-      sqli.parameters.push(param[0]);
-    }
+    try {
+      sqli.parameters.push(...new URL(report.url).searchParams.keys());
+    } catch { /* no usable URL */ }
 
     return sqli;
   }
 
-  checkCommandInjection() {
+  checkCommandInjection(report) {
     const cmdi = {
       hasPatterns: false,
       issues: [],
       parameters: []
     };
 
-    const bodyText = document.body.textContent || '';
+    const bodyText = report.bodyText || '';
 
     const errorPatterns = [
       /command not found/i,
@@ -1812,21 +1809,15 @@ export class SecurityScanTool {
       }
     }
 
-    const forms = document.querySelectorAll('form');
+    const forms = report.allForms || [];
     for (const form of forms) {
-      const inputs = form.querySelectorAll('input, select, textarea');
-      for (const input of inputs) {
-        const name = input.name || input.id;
-        if (name) {
-          cmdi.parameters.push(name);
-        }
-      }
+      cmdi.parameters.push(...(form.fieldNames || []));
     }
 
     return cmdi;
   }
 
-  checkJWTAnalysis() {
+  checkJWTAnalysis(report) {
     const jwt = {
       hasIssues: false,
       issues: [],
@@ -1834,8 +1825,8 @@ export class SecurityScanTool {
       algorithms: []
     };
 
-    const bodyHTML = document.body.innerHTML;
-    const cookies = document.cookie.split(';').filter(c => c.trim());
+    const html = report.bodyHTML || '';
+    const cookies = typeof report.cookies?.raw === 'string' ? report.cookies.raw.split(';').filter(c => c.trim()) : (report.cookies?.raw || []);
 
     // Check for JWT patterns in cookies
     for (const cookie of cookies) {
@@ -1859,7 +1850,7 @@ export class SecurityScanTool {
     ];
 
     for (const pattern of jwtPatterns) {
-      const matches = bodyHTML.match(pattern);
+      const matches = html.match(pattern);
       if (matches) {
         jwt.algorithms.push(`${matches.length} JWT patterns: ${pattern}`);
       }
@@ -1868,7 +1859,7 @@ export class SecurityScanTool {
     return jwt;
   }
 
-  checkOAuthAnalysis() {
+  checkOAuthAnalysis(report) {
     const oauth = {
       hasIssues: false,
       issues: [],
@@ -1876,8 +1867,8 @@ export class SecurityScanTool {
       endpoints: []
     };
 
-    const bodyHTML = document.body.innerHTML;
-    const url = window.location.href;
+    const html = report.bodyHTML || '';
+    const url = report.url || '';
 
     // Check for OAuth providers
     const oauthProviders = [
@@ -1894,7 +1885,7 @@ export class SecurityScanTool {
     ];
 
     for (const provider of oauthProviders) {
-      if (bodyHTML.toLowerCase().includes(provider) || url.toLowerCase().includes(provider)) {
+      if (html.toLowerCase().includes(provider) || url.toLowerCase().includes(provider)) {
         oauth.providers.push(provider);
       }
     }
@@ -1920,7 +1911,7 @@ export class SecurityScanTool {
     }
 
     // Check for redirect_uri parameter
-    if (url.includes('redirect_uri') || bodyHTML.includes('redirect_uri')) {
+    if (url.includes('redirect_uri') || html.includes('redirect_uri')) {
       oauth.hasIssues = true;
       oauth.issues.push('redirect_uri parameter detected - check for open redirect');
     }
@@ -1928,15 +1919,14 @@ export class SecurityScanTool {
     return oauth;
   }
 
-  checkMassAssignment() {
+  checkMassAssignment(report) {
     const massAssign = {
       hasPatterns: false,
       issues: [],
       forms: []
     };
 
-    const scripts = document.querySelectorAll('script:not([src])');
-    const scriptText = Array.from(scripts).map(s => s.textContent).join(' ');
+    const scriptText = report.inlineScriptsText || '';
 
     const massAssignPatterns = [
       { pattern: /mass_assign|attr_accessible|strong_parameters/gi, name: 'Rails mass assignment' },
@@ -1951,15 +1941,11 @@ export class SecurityScanTool {
       }
     }
 
-    const forms = document.querySelectorAll('form');
+    const forms = report.allForms || [];
     for (const form of forms) {
-      const inputs = form.querySelectorAll('input, select, textarea');
-      if (inputs.length > 15) {
-        massAssign.forms.push({
-          action: form.action || 'current',
-          fieldCount: inputs.length
-        });
-        massAssign.issues.push(`Form with many fields (${inputs.length}): review for mass assignment`);
+      if (form.fieldCount > 15) {
+        massAssign.forms.push({ action: form.action || 'current', fieldCount: form.fieldCount });
+        massAssign.issues.push(`Form with many fields (${form.fieldCount}): review for mass assignment`);
       }
     }
 
@@ -1970,16 +1956,16 @@ export class SecurityScanTool {
     return `(() => {
       const r = {
         behavioralFingerprinting: (() => {
-          const bodyHTML = document.body.innerHTML;
+          const html = (document.body.innerHTML || '').substring(0, 500000);
           const res = {
             hasIssues: false, issues: [],
-            timers: (bodyHTML.match(/setTimeout/gi)||[]).length+(bodyHTML.match(/setInterval/gi)||[]).length,
-            websockets: (bodyHTML.match(/new\\s+WebSocket/gi)||[]).length,
-            sse: (bodyHTML.match(/new\\s+EventSource/gi)||[]).length,
-            dynamicImports: (bodyHTML.match(/import\\s*\\(/gi)||[]).length,
-            evalUsage: (bodyHTML.match(/eval\\s*\\(/gi)||[]).length,
-            functionConstructor: (bodyHTML.match(/new\\s+Function\\s*\\(/gi)||[]).length,
-            prototypePollutionSinks: (bodyHTML.match(/__proto__/gi)||[]).length+(bodyHTML.match(/constructor\.prototype/gi)||[]).length+(bodyHTML.match(/lodash\.merge/gi)||[]).length
+            timers: (html.match(/setTimeout/gi)||[]).length+(html.match(/setInterval/gi)||[]).length,
+            websockets: (html.match(/new\\s+WebSocket/gi)||[]).length,
+            sse: (html.match(/new\\s+EventSource/gi)||[]).length,
+            dynamicImports: (html.match(/import\\s*\\(/gi)||[]).length,
+            evalUsage: (html.match(/eval\\s*\\(/gi)||[]).length,
+            functionConstructor: (html.match(/new\\s+Function\\s*\\(/gi)||[]).length,
+            prototypePollutionSinks: (html.match(/__proto__/gi)||[]).length+(html.match(/constructor[.]prototype/gi)||[]).length+(html.match(/lodash[.]merge/gi)||[]).length
           };
           if (res.dynamicImports>0) { res.hasIssues=true; res.issues.push('Dynamic imports: '+res.dynamicImports); }
           if (res.evalUsage>0) { res.hasIssues=true; res.issues.push('eval() usage: '+res.evalUsage); }
@@ -1997,8 +1983,8 @@ export class SecurityScanTool {
         })(),
         webComponents: (() => {
           const res = { hasIssues:false, issues:[], customElements:0, definedElements:[], unregisteredElements:[] };
-          const bodyHTML = document.body.innerHTML;
-          const m = bodyHTML.match(/<([a-z]+-[a-z-]+)/gi);
+          const html = (document.body.innerHTML||'').substring(0,500000);
+          const m = html.match(/<([a-z]+-[a-z-]+)/gi);
           if (m) {
             m.forEach(tag=>{ const t=tag.slice(1); res.customElements++; if(window.customElements && window.customElements.get(t)) res.definedElements.push(t); else res.unregisteredElements.push(t); });
           }
@@ -2012,30 +1998,30 @@ export class SecurityScanTool {
           backgroundFetchSupported: 'BackgroundFetchManager' in window
         },
         crossOriginCommunication: (() => {
-          const bodyHTML = document.body.innerHTML;
-          const res = { hasIssues:false, issues:[], postMessageSenders:(bodyHTML.match(/postMessage/gi)||[]).length, broadcastChannels:(bodyHTML.match(/new\\s+BroadcastChannel/gi)||[]).length, wildcardOrigin:!!bodyHTML.match(/postMessage\\s*\\(\\s*[^,]+,\\s*['"]?\\*/gi) };
+          const html = (document.body.innerHTML||'').substring(0,500000);
+          const res = { hasIssues:false, issues:[], postMessageSenders:(html.match(/postMessage/gi)||[]).length, broadcastChannels:(html.match(/new\\s+BroadcastChannel/gi)||[]).length, wildcardOrigin:!!html.match(/postMessage\\s*\\(\\s*[^,]+,\\s*['"]?\\*/gi) };
           if (res.wildcardOrigin) { res.hasIssues=true; res.issues.push('postMessage wildcard origin'); }
           if (res.broadcastChannels>0) { res.hasIssues=true; res.issues.push('BroadcastChannel: '+res.broadcastChannels); }
           return res;
         })(),
         cryptography: (() => {
-          const bodyHTML = document.body.innerHTML;
-          const res = { hasIssues:false, issues:[], webCryptoSupported:'crypto' in window && 'subtle' in window.crypto, mathRandomUsage:(bodyHTML.match(/Math\\.random\\s*\\(/gi)||[]).length, dateNowUsage:(bodyHTML.match(/Date\\.now\\s*\\(/gi)||[]).length+(bodyHTML.match(/new\\s+Date\\s*\\(/gi)||[]).length, customCrypto:false };
+          const html = (document.body.innerHTML||'').substring(0,500000);
+          const res = { hasIssues:false, issues:[], webCryptoSupported:'crypto' in window && 'subtle' in window.crypto, mathRandomUsage:(html.match(/Math\\.random\\s*\\(/gi)||[]).length, dateNowUsage:(html.match(/Date\\.now\\s*\\(/gi)||[]).length+(html.match(/new\\s+Date\\s*\\(/gi)||[]).length, customCrypto:false };
           if (res.mathRandomUsage>0) { res.hasIssues=true; res.issues.push('Math.random(): '+res.mathRandomUsage); }
           if (res.dateNowUsage>5) { res.hasIssues=true; res.issues.push('Date usage: '+res.dateNowUsage); }
-          if (bodyHTML.match(/md5|sha1\\s*\\(|custom.*encrypt|rot13/gi)) { res.customCrypto=true; res.hasIssues=true; res.issues.push('Custom/weak crypto'); }
+          if (html.match(/md5|sha1\\s*\\(|custom.*encrypt|rot13/gi)) { res.customCrypto=true; res.hasIssues=true; res.issues.push('Custom/weak crypto'); }
           return res;
         })(),
         memoryLeaks: (() => {
-          const bodyHTML = document.body.innerHTML;
-          const res = { hasIssues:false, issues:[], intervalLeaks:(bodyHTML.match(/setInterval/gi)||[]).length-(bodyHTML.match(/clearInterval/gi)||[]).length };
+          const html = (document.body.innerHTML||'').substring(0,500000);
+          const res = { hasIssues:false, issues:[], intervalLeaks:(html.match(/setInterval/gi)||[]).length-(html.match(/clearInterval/gi)||[]).length };
           if (res.intervalLeaks>2) { res.hasIssues=true; res.issues.push('Interval leaks: '+res.intervalLeaks); }
-          if (bodyHTML.includes('addEventListener') && !bodyHTML.includes('removeEventListener')) { res.hasIssues=true; res.issues.push('Event listeners without removal'); }
+          if (html.includes('addEventListener') && !html.includes('removeEventListener')) { res.hasIssues=true; res.issues.push('Event listeners without removal'); }
           return res;
         })(),
         performanceTiming: (() => {
-          const bodyHTML = document.body.innerHTML;
-          const res = { hasIssues:false, issues:[], performanceEntries:0, timingAttacks:!!(bodyHTML.includes('performance.now')||bodyHTML.includes('Date.now')) };
+          const html = (document.body.innerHTML||'').substring(0,500000);
+          const res = { hasIssues:false, issues:[], performanceEntries:0, timingAttacks:!!(html.includes('performance.now')||html.includes('Date.now')) };
           if (window.performance && window.performance.getEntries) { res.performanceEntries = window.performance.getEntries().length; }
           if (res.timingAttacks) { res.hasIssues=true; res.issues.push('High-res timing APIs'); }
           return res;
@@ -2051,9 +2037,9 @@ export class SecurityScanTool {
           return res;
         })(),
         requestInterception: (() => {
-          const bodyHTML = document.body.innerHTML;
-          const res = { hasIssues:false, issues:[], fetchOverridden:!!bodyHTML.match(/fetch\\s*=/gi), xhrOverridden:!!bodyHTML.match(/XMLHttpRequest\\.prototype/gi), interceptors:0 };
-          ['axios.interceptors','.interceptors.request','.interceptors.response','middleware','interceptor'].forEach(p=>{ if(bodyHTML.includes(p)) res.interceptors++; });
+          const html = (document.body.innerHTML||'').substring(0,500000);
+          const res = { hasIssues:false, issues:[], fetchOverridden:!!html.match(/fetch\\s*=/gi), xhrOverridden:!!html.match(/XMLHttpRequest\\.prototype/gi), interceptors:0 };
+          ['axios.interceptors','.interceptors.request','.interceptors.response','middleware','interceptor'].forEach(p=>{ if(html.includes(p)) res.interceptors++; });
           if (res.fetchOverridden) { res.hasIssues=true; res.issues.push('fetch overridden'); }
           if (res.xhrOverridden) { res.hasIssues=true; res.issues.push('XHR prototype modified'); }
           return res;
@@ -2113,10 +2099,10 @@ export class SecurityScanTool {
     })()`;
   }
 
-  detectFramework() {
-    const html = document.documentElement.outerHTML;
-    const scripts = Array.from(document.querySelectorAll('script[src]')).map(s => s.src);
-    const meta = document.querySelector('meta[name="generator"]')?.content;
+  detectFramework(report) {
+    const html = report.bodyHTML || '';
+    const scripts = report.scripts?.externalScripts?.map(s => s.src) || [];
+    const meta = report.meta?.metaTags?.find(m => m.name === 'generator')?.content || '';
 
     const frameworks = [];
 
@@ -2168,8 +2154,9 @@ export class SecurityScanTool {
     return frameworks;
   }
 
-  getFrameworkSpecificChecks(frameworks) {
+  getFrameworkSpecificChecks(frameworks, bodyHTML) {
     const checks = [];
+    const html = bodyHTML || '';
 
     for (const fw of frameworks) {
       switch (fw.name) {
@@ -2177,9 +2164,9 @@ export class SecurityScanTool {
           checks.push({
             framework: 'Next.js',
             checks: [
-              { name: 'Server-side rendering exposure', risk: 'MEDIUM', check: () => document.querySelector('#__NEXT_DATA__')?.textContent?.includes('props') },
-              { name: 'API routes exposure', risk: 'LOW', check: () => document.querySelectorAll('a[href*="/api/"]').length > 0 },
-              { name: 'Image optimization bypass', risk: 'LOW', check: () => document.querySelectorAll('img[src*="_next/image"]').length > 0 }
+              { name: 'Server-side rendering exposure', risk: 'MEDIUM', check: () => html.includes('__NEXT_DATA__') && html.includes('props') },
+              { name: 'API routes exposure', risk: 'LOW', check: () => html.includes('/api/') },
+              { name: 'Image optimization bypass', risk: 'LOW', check: () => html.includes('_next/image') }
             ]
           });
           break;
@@ -2187,8 +2174,8 @@ export class SecurityScanTool {
           checks.push({
             framework: 'React',
             checks: [
-              { name: 'dangerouslySetInnerHTML usage', risk: 'HIGH', check: () => document.body.innerHTML.includes('dangerouslySetInnerHTML') },
-              { name: 'Development mode detection', risk: 'LOW', check: () => document.body.innerHTML.includes('__REACT_DEVTOOLS_GLOBAL_HOOK__') }
+              { name: 'dangerouslySetInnerHTML usage', risk: 'HIGH', check: () => html.includes('dangerouslySetInnerHTML') },
+              { name: 'Development mode detection', risk: 'LOW', check: () => html.includes('__REACT_DEVTOOLS_GLOBAL_HOOK__') }
             ]
           });
           break;
@@ -2196,8 +2183,8 @@ export class SecurityScanTool {
           checks.push({
             framework: 'Vue.js',
             checks: [
-              { name: 'v-html directive usage', risk: 'HIGH', check: () => document.body.innerHTML.includes('v-html') },
-              { name: 'Development mode detection', risk: 'LOW', check: () => document.body.innerHTML.includes('Vue.config.devtools') }
+              { name: 'v-html directive usage', risk: 'HIGH', check: () => html.includes('v-html') },
+              { name: 'Development mode detection', risk: 'LOW', check: () => html.includes('Vue.config.devtools') }
             ]
           });
           break;
@@ -2205,8 +2192,8 @@ export class SecurityScanTool {
           checks.push({
             framework: 'Angular',
             checks: [
-              { name: 'bypassSecurityTrust usage', risk: 'HIGH', check: () => document.body.innerHTML.includes('bypassSecurityTrust') },
-              { name: 'innerHTML binding', risk: 'HIGH', check: () => document.body.innerHTML.includes('[innerHTML]') }
+              { name: 'bypassSecurityTrust usage', risk: 'HIGH', check: () => html.includes('bypassSecurityTrust') },
+              { name: 'innerHTML binding', risk: 'HIGH', check: () => html.includes('[innerHTML]') }
             ]
           });
           break;
@@ -2214,9 +2201,8 @@ export class SecurityScanTool {
           checks.push({
             framework: 'WordPress',
             checks: [
-              { name: 'XML-RPC enabled', risk: 'MEDIUM', check: () => fetch('/xmlrpc.php', { method: 'HEAD' }).then(r => r.ok).catch(() => false) },
-              { name: 'User enumeration', risk: 'MEDIUM', check: () => document.body.innerHTML.includes('/author/') },
-              { name: 'Version disclosure', risk: 'LOW', check: () => document.body.innerHTML.includes('wp-content') }
+              { name: 'User enumeration', risk: 'MEDIUM', check: () => html.includes('/author/') },
+              { name: 'Version disclosure', risk: 'LOW', check: () => html.includes('wp-content') }
             ]
           });
           break;
@@ -2224,11 +2210,11 @@ export class SecurityScanTool {
           checks.push({
             framework: 'Shopify',
             checks: [
-              { name: 'Storefront API exposure', risk: 'MEDIUM', check: () => document.body.innerHTML.includes('Storefront-API') || document.body.innerHTML.includes('shopify-buy') },
-              { name: 'Admin API key exposure', risk: 'HIGH', check: () => document.body.innerHTML.includes('X-Shopify-Access-Token') || document.body.innerHTML.includes('admin/api') },
-              { name: 'Checkout bypass', risk: 'MEDIUM', check: () => document.body.innerHTML.includes('/cart/change') || document.body.innerHTML.includes('/cart/add') },
-              { name: 'Customer data exposure', risk: 'MEDIUM', check: () => document.body.innerHTML.includes('customer_id') || document.body.innerHTML.includes('customer_email') },
-              { name: 'Shop domain leakage', risk: 'LOW', check: () => document.body.innerHTML.includes('.myshopify.com') }
+              { name: 'Storefront API exposure', risk: 'MEDIUM', check: () => html.includes('Storefront-API') || html.includes('shopify-buy') },
+              { name: 'Admin API key exposure', risk: 'HIGH', check: () => html.includes('X-Shopify-Access-Token') || html.includes('admin/api') },
+              { name: 'Checkout bypass', risk: 'MEDIUM', check: () => html.includes('/cart/change') || html.includes('/cart/add') },
+              { name: 'Customer data exposure', risk: 'MEDIUM', check: () => html.includes('customer_id') || html.includes('customer_email') },
+              { name: 'Shop domain leakage', risk: 'LOW', check: () => html.includes('.myshopify.com') }
             ]
           });
           break;
@@ -2305,7 +2291,7 @@ export class SecurityScanTool {
     filteredIssues.sort((a, b) => (severityOrder[a.severity] || 4) - (severityOrder[b.severity] || 4));
 
     // Generate fix guide with step-by-step instructions
-    const fixGuide = this.generateFixGuide(filteredIssues, report);
+    const fixGuide = this.generateFixGuide(filteredIssues);
 
     // Generate attack path visualization
     const attackPaths = this.generateAttackPathVisualization(report);
@@ -2335,9 +2321,9 @@ export class SecurityScanTool {
       // Optimized format for AI consumption
       aiSummary: this.generateAISummary(filteredIssues, report),
       // Step-by-step remediation
-      remediationSteps: this.generateRemediationSteps(filteredIssues, report),
+      remediationSteps: this.generateRemediationSteps(filteredIssues),
       // Priority action items
-      priorityActions: this.generatePriorityActions(filteredIssues, report)
+      priorityActions: this.generatePriorityActions(filteredIssues)
     };
   }
 
@@ -2355,7 +2341,7 @@ export class SecurityScanTool {
     return severityMap[severity]?.[level] || severity;
   }
 
-  generateFixGuide(issues, report) {
+  generateFixGuide(issues) {
     const guide = [];
     const groupedByCategory = {};
 
@@ -2501,7 +2487,7 @@ export class SecurityScanTool {
     return summary;
   }
 
-  generateRemediationSteps(issues, report) {
+  generateRemediationSteps(issues) {
     const steps = [];
     const groupedByPriority = {
       immediate: issues.filter(i => i.severity === 'CRITICAL'),
@@ -2557,7 +2543,7 @@ export class SecurityScanTool {
     return steps;
   }
 
-  generatePriorityActions(issues, report) {
+  generatePriorityActions(issues) {
     const actions = [];
 
     // Top 5 most critical issues
@@ -2577,46 +2563,63 @@ export class SecurityScanTool {
   }
 
   generateHistoricalComparison(currentReport, previousScanKey) {
-    // Store current scan in localStorage for future comparison
-    const scanData = {
-      url: currentReport.url,
-      timestamp: new Date().toISOString(),
-      riskScore: currentReport.risk?.score || 0,
-      riskLevel: currentReport.risk?.level || 'UNKNOWN',
-      issueCount: currentReport.neuralReport?.summary?.total || 0,
-      criticalCount: currentReport.neuralReport?.summary?.critical || 0,
-      highCount: currentReport.neuralReport?.summary?.high || 0,
-      mediumCount: currentReport.neuralReport?.summary?.medium || 0,
-      lowCount: currentReport.neuralReport?.summary?.low || 0,
-      issues: (currentReport.neuralReport?.issues || []).map(i => ({
-        name: i.name,
-        severity: i.severity,
-        category: i.category
-      }))
-    };
+    try {
+      if (typeof localStorage === 'undefined') {
+        return {
+          isNewScan: true,
+          message: 'Historical comparison requires browser context',
+          scanData: {
+            url: currentReport.url,
+            timestamp: new Date().toISOString(),
+            riskScore: currentReport.risk?.score || 0,
+            riskLevel: currentReport.risk?.level || 'UNKNOWN'
+          }
+        };
+      }
 
-    // Save to localStorage
-    const storageKey = previousScanKey || `security_scan_${currentReport.url}`;
-    const history = JSON.parse(localStorage.getItem('security_scan_history') || '[]');
-    history.push(scanData);
-    
-    // Keep only last 10 scans
-    if (history.length > 10) {
-      history.splice(0, history.length - 10);
+      const scanData = {
+        url: currentReport.url,
+        timestamp: new Date().toISOString(),
+        riskScore: currentReport.risk?.score || 0,
+        riskLevel: currentReport.risk?.level || 'UNKNOWN',
+        issueCount: currentReport.neuralReport?.summary?.total || 0,
+        criticalCount: currentReport.neuralReport?.summary?.critical || 0,
+        highCount: currentReport.neuralReport?.summary?.high || 0,
+        mediumCount: currentReport.neuralReport?.summary?.medium || 0,
+        lowCount: currentReport.neuralReport?.summary?.low || 0,
+        issues: (currentReport.neuralReport?.issues || []).map(i => ({
+          name: i.name,
+          severity: i.severity,
+          category: i.category
+        }))
+      };
+
+      const storageKey = previousScanKey || `security_scan_${currentReport.url}`;
+      const history = JSON.parse(localStorage.getItem(storageKey) || '[]'); // eslint-disable-line no-undef
+      history.push(scanData);
+      
+      if (history.length > 10) {
+        history.splice(0, history.length - 10);
+      }
+      localStorage.setItem(storageKey, JSON.stringify(history)); // eslint-disable-line no-undef
+
+      if (history.length >= 2) {
+        const previousScan = history[history.length - 2];
+        return this.compareScans(scanData, previousScan);
+      }
+
+      return {
+        isNewScan: true,
+        message: 'First scan - no historical data available for comparison',
+        scanData
+      };
+    } catch (e) {
+      return {
+        isNewScan: true,
+        message: 'Historical comparison unavailable: ' + e.message,
+        scanData: { url: currentReport.url, timestamp: new Date().toISOString() }
+      };
     }
-    localStorage.setItem('security_scan_history', JSON.stringify(history));
-
-    // Compare with previous scan if available
-    if (history.length >= 2) {
-      const previousScan = history[history.length - 2];
-      return this.compareScans(scanData, previousScan);
-    }
-
-    return {
-      isNewScan: true,
-      message: 'First scan - no historical data available for comparison',
-      scanData
-    };
   }
 
   compareScans(current, previous) {
@@ -2977,7 +2980,7 @@ export class SecurityScanTool {
       };
 
       // Set up mutation observer
-      const observeResult = await sendCommand("Runtime.evaluate", {
+      await sendCommand("Runtime.evaluate", {
         expression: `(() => {
           if (window.__securityMonitor) return { active: true };
           
@@ -3028,8 +3031,8 @@ export class SecurityScanTool {
           }
           
           // Check for GraphQL in page source
-          const bodyHTML = document.body.innerHTML;
-          if (bodyHTML.includes('graphql') || bodyHTML.includes('GraphQL')) {
+          const html = (document.body.innerHTML||'').substring(0,500000);
+          if (html.includes('graphql') || html.includes('GraphQL')) {
             graphqlEndpoints.push('inline-graphql-detected');
           }
           
@@ -3041,7 +3044,7 @@ export class SecurityScanTool {
           return {
             hasGraphQL: graphqlEndpoints.length > 0,
             endpoints: graphqlEndpoints,
-            introspectionEnabled: bodyHTML.includes('__schema') || bodyHTML.includes('__type')
+            introspectionEnabled: html.includes('__schema') || html.includes('__type')
           };
         })()`,
         returnByValue: true
@@ -3749,7 +3752,7 @@ export class SecurityScanTool {
 
   // ============ LEVEL 21: PENETRATION TESTING MODE ============
 
-  async runPenetrationTesting(report) {
+  async runPenetrationTesting() {
     const result = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
         var results = { verification: {}, exploitability: {}, impact: {}, simulation: {}, risk: {}, summary: { total: 0, verified: 0 } };
@@ -3864,7 +3867,7 @@ export class SecurityScanTool {
 
   // ============ LEVEL 23: COMPLIANCE REPORTING ============
 
-  async runComplianceCheck(report) {
+  async runComplianceCheck() {
     const result = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
         var results = { owasp: {}, pci: {}, gdpr: {}, summary: { total: 0, passed: 0, failed: 0, note: 'Client-side indicators only. Full compliance requires server-side auditing.' } };
@@ -3928,7 +3931,7 @@ export class SecurityScanTool {
 
   // ============ LEVEL 24: CONTINUOUS MONITORING ============
 
-  async runContinuousMonitoring(report) {
+  async runContinuousMonitoring() {
     const result = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
         var results = { snapshot: {}, changes: {}, trends: {}, alerts: {}, summary: { total: 0, alerts: 0 } };

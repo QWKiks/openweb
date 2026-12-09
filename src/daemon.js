@@ -3,6 +3,8 @@ import { timingSafeEqual, randomBytes } from "crypto";
 import { createServer } from "http";
 import { log, debug, metrics } from "../lib/logger.js";
 import { isRecording, startSession, recordToolCall, recordToolResult, stopSession } from "../lib/recorder.js";
+import { ensureToken, trustExtension, stateDir } from "./auth.js";
+import { isOriginAllowed } from "../lib/origin.js";
 import { validateIncomingMessage } from "../lib/message-validator.js";
 
 const PORT = parseInt(process.env.OPENWEB_PORT || "10086", 10) || 10086;
@@ -42,29 +44,6 @@ function safeSend(ws, data) {
   try { if (ws.readyState === ws.OPEN) ws.send(data); } catch {}
 }
 
-function isOriginAllowed(origin, roleHint) {
-  if (!origin || origin === "null") return true; // Node.js clients have no origin
-
-  try {
-    const parsed = new URL(origin);
-    if (parsed.username || parsed.password) return false; 
-
-    if (parsed.protocol === "chrome-extension:") {
-      const id = parsed.hostname;
-      if (!id || id.includes("/")) return false;
-      return roleHint === "extension" || roleHint === "any";
-    }
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      const hostname = parsed.hostname;
-      return hostname === "localhost" || hostname === "127.0.0.1";
-    }
-  } catch (e) {
-    
-
-  }
-  return false;
-}
-
 function checkRateLimit(ip) {
   if (ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1") return { allowed: true };
   const now = Date.now();
@@ -86,11 +65,9 @@ function checkRateLimit(ip) {
   return { allowed: true };
 }
 
-const AUTH_TOKEN = process.env.OPENWEB_TOKEN || null;
+const AUTH_TOKEN = ensureToken();
 
 const BIND_HOST = "127.0.0.1"; 
-
-const REQUIRE_TLS = AUTH_TOKEN;
 
 const wss = new WebSocketServer({ port: PORT, host: BIND_HOST, path: PATH, perMessageDeflate: false, maxPayload: 5 * 1024 * 1024 });
 
@@ -116,38 +93,15 @@ const requestToExtension = new Map();
 const requestToController = new Map();
 
                                                     
-let rrIndex = 0;
+let current = null;
 
+// Calls must stay in one browser: tab ids and @e refs mean nothing in another.
 function pickExtension(browserId = null) {
-  let arr = [...extensions];
-  if (arr.length === 0) return null;
-
-  
-
-  if (browserId) {
-    arr = arr.filter((e) => extBrowserId.get(e) === browserId);
-    if (arr.length === 0) return null;
-  }
-
-  
-
-  arr.sort(
-    (a, b) =>
-      (extActiveRequests.get(a) || 0) - (extActiveRequests.get(b) || 0)
-  );
-  const bestLoad = extActiveRequests.get(arr[0]) || 0;
-  const candidates = arr.filter(
-    (e) => (extActiveRequests.get(e) || 0) === bestLoad
-  );
-
-  
-
-  const target = candidates[rrIndex % candidates.length];
-  rrIndex++;
-  return target;
+  if (browserId) return [...extensions].find((e) => extBrowserId.get(e) === browserId) || null;
+  if (!extensions.has(current)) current = [...extensions][0] || null;
+  return current;
 }
 
-                                                               
 const extensionHeartbeats = new Map();
 const STALE_THRESHOLD_MS = 45000;
 
@@ -172,7 +126,7 @@ const MAX_CONNECTIONS = 20;
 
 wss.on("connection", (ws, req) => {
   const ip = req.socket.remoteAddress || "unknown";
-  const origin = req.headers.origin || "null";
+  const origin = req.headers.origin;
 
   if (extensions.size + controllers.size >= MAX_CONNECTIONS) {
     log.warn("connection rejected — max connections reached", { ip, current: extensions.size + controllers.size });
@@ -218,6 +172,14 @@ wss.on("connection", (ws, req) => {
       return;
     }
 
+    // A connection keeps the role it first took; only that role may send its messages.
+    const requiredRole = { tool_call: "controller", tool_result: "extension", heartbeat: "extension" }[msg.type];
+    const roleChange = (msg.type === "hello" && role === "controller") || (msg.type === "register" && role === "extension");
+    if ((requiredRole && role !== requiredRole) || roleChange) {
+      log.warn("message rejected — wrong role", { type: msg.type, role: role || "none" });
+      return;
+    }
+
     switch (msg.type) {
       case "hello": {
         
@@ -226,6 +188,12 @@ wss.on("connection", (ws, req) => {
           log.warn("extension origin rejected", { origin });
           isRejected = true;
           ws.close(4003, "Origin not allowed");
+          return;
+        }
+        if (!trustExtension(origin)) {
+          log.warn(`unknown extension rejected — to trust it instead, delete ${stateDir()}/extensions.json`, { origin });
+          isRejected = true;
+          ws.close(4003, "Unknown extension");
           return;
         }
         role = "extension";
@@ -303,37 +271,14 @@ wss.on("connection", (ws, req) => {
 
         
 
-        if (AUTH_TOKEN) {
-          
-
-          const isSecure = req.socket.encrypted || req.headers["x-forwarded-proto"] === "https";
-          if (!isSecure) {
-            log.warn("register rejected — unencrypted connection with auth token configured");
-            role = "rejected";
-            ws.send(JSON.stringify({ type: "register_nack", error: "Unencrypted connection not allowed when auth token is set. Use wss://." }));
-            ws.close(4001, "Unauthorized");
-            return;
-          }
-
-          
-
-          const token = msg.token || "";
-          const expected = AUTH_TOKEN;
-          let tokenMatch = false;
-          if (typeof token === "string" && typeof expected === "string" && token.length === expected.length) {
-            try {
-              tokenMatch = timingSafeEqual(Buffer.from(token), Buffer.from(expected));
-            } catch {
-              tokenMatch = false;
-            }
-          }
-          if (!tokenMatch) {
-            log.warn("register auth failed — invalid token");
-            role = "rejected";
-            ws.send(JSON.stringify({ type: "register_nack", error: "Invalid or missing auth token" }));
-            ws.close(4001, "Unauthorized");
-            return;
-          }
+        const token = Buffer.from(typeof msg.token === "string" ? msg.token : "");
+        const expected = Buffer.from(AUTH_TOKEN);
+        if (token.length !== expected.length || !timingSafeEqual(token, expected)) {
+          log.warn("register auth failed — invalid token");
+          role = "rejected";
+          ws.send(JSON.stringify({ type: "register_nack", error: "Invalid or missing auth token" }));
+          ws.close(4001, "Unauthorized");
+          return;
         }
         role = "controller";
         controllers.add(ws);
@@ -379,7 +324,11 @@ wss.on("connection", (ws, req) => {
 
         const targetBrowserId = msg.payload?.args?._browserId || null;
         const targetExt = pickExtension(targetBrowserId);
-        if (targetExt) {
+        if (!targetExt) {
+          const connected = [...extensions].map((e) => extBrowserId.get(e)).join(", ");
+          ws.send(JSON.stringify({ type: "tool_result", responseToRequestId: rid, payload: { error: `Browser "${targetBrowserId}" is not connected. Connected: ${connected}` } }));
+          requestToController.delete(rid);
+        } else {
           requestToExtension.set(rid, targetExt);
           extActiveRequests.set(targetExt, (extActiveRequests.get(targetExt) || 0) + 1);
           
@@ -391,8 +340,9 @@ wss.on("connection", (ws, req) => {
 
           
 
-          const LONG_TIMEOUT_TOOLS = new Set(["speech_to_text", "translate", "security_scan", "audit", "design_clone"]);
-          const timeoutMs = LONG_TIMEOUT_TOOLS.has(msg.payload?.name) ? 125000 : 35000;
+          const LONG_TIMEOUT_TOOLS = new Set(["security_scan", "audit", "design_clone"]);
+          const requested = Number(msg.payload?.args?.timeout) || 0;
+          const timeoutMs = Math.max(LONG_TIMEOUT_TOOLS.has(msg.payload?.name) ? 155000 : 35000, requested + 10000);
 
           
 
@@ -417,6 +367,10 @@ wss.on("connection", (ws, req) => {
 
         const rid = msg.responseToRequestId;
         const payload = msg.payload;
+        if (requestToExtension.get(rid) !== ws) {
+          log.warn("tool result rejected — request not assigned to this extension", { requestId: rid });
+          break;
+        }
         if (payload.error) {
           log.error("tool execution error", { requestId: rid, error: payload.error });
         } else {
@@ -695,6 +649,7 @@ const healthServer = createServer((req, res) => {
     const body = JSON.stringify({
       status: "ok",
       uptime: process.uptime(),
+      browsers: [...extensions].map((e) => extBrowserId.get(e)),
     });
     res.writeHead(200, { "Content-Type": "application/json" });
     res.end(body);

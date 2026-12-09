@@ -1,26 +1,7 @@
+import { isOriginAllowed } from "../../lib/origin.js";
 import { describe, it } from "node:test";
 import assert from "node:assert";
 
-function isOriginAllowed(origin, roleHint) {
-  if (!origin || origin === "null") return true;
-  try {
-    const parsed = new URL(origin);
-    if (parsed.username || parsed.password) return false;
-    if (parsed.protocol === "chrome-extension:") {
-      const id = parsed.hostname;
-      if (!id || id.includes("/")) return false;
-      return roleHint === "extension" || roleHint === "any";
-    }
-    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
-      const hostname = parsed.hostname;
-      return hostname === "localhost" || hostname === "127.0.0.1";
-    }
-  } catch (e) {
-    
-
-  }
-  return false;
-}
 
 function checkRateLimit(ip, rateLimits = new Map(), now = Date.now()) {
   if (ip === "127.0.0.1" || ip === "::1" || ip === "::ffff:127.0.0.1") return { allowed: true };
@@ -41,9 +22,10 @@ function checkRateLimit(ip, rateLimits = new Map(), now = Date.now()) {
 }
 
 describe("Daemon Security", () => {
-  it("allows null origin for any role", () => {
-    assert.strictEqual(isOriginAllowed(null, "extension"), true);
-    assert.strictEqual(isOriginAllowed("null", "controller"), true);
+  it("allows only Node clients without an Origin header", () => {
+    assert.strictEqual(isOriginAllowed(undefined, "controller"), true);
+    assert.strictEqual(isOriginAllowed(undefined, "extension"), false);
+    assert.strictEqual(isOriginAllowed("null", "controller"), false);
   });
 
   it("allows chrome-extension origin for extension", () => {
@@ -51,9 +33,8 @@ describe("Daemon Security", () => {
     assert.strictEqual(isOriginAllowed("chrome-extension://abc123", "controller"), false);
   });
 
-  it("allows localhost origins", () => {
-    assert.strictEqual(isOriginAllowed("http://localhost:8080", "controller"), true);
-    assert.strictEqual(isOriginAllowed("https://127.0.0.1:3000", "controller"), true);
+  it("allows Firefox extensions", () => {
+    assert.strictEqual(isOriginAllowed("moz-extension://abc123", "extension"), true);
   });
 
   it("rejects suspicious origins", () => {

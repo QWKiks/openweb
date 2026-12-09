@@ -138,7 +138,7 @@ export class SecurityContextAnalyzer {
     };
   }
 
-  checkTrustedSource(code, element) {
+  checkTrustedSource(code) {
     const trustedPatterns = [
       /textContent/gi,
       /innerText/gi,
@@ -161,7 +161,12 @@ export class SecurityContextAnalyzer {
   }
 
   calculateRiskLevel(code, element) {
-    const context = this.analyzeContext(code, element);
+    const context = {
+      hasSanitization: this.checkSanitization(code),
+      isDevelopment: this.checkDevelopmentMode(code),
+      isUserInput: this.checkUserInput(code),
+      isTrustedSource: this.checkTrustedSource(code, element),
+    };
 
     if (context.isDevelopment.isDev) {
       return 'LOW'; // Development code is less risky
@@ -228,7 +233,7 @@ export class SecurityContextAnalyzer {
         context,
         frameworkContext,
         shouldAlert: shouldAlert && !frameworkContext.isFrameworkSafe,
-        confidence: this.calculateConfidence(context, frameworkContext, shouldAlert),
+        confidence: this.calculateConfidence(context, frameworkContext),
         falsePositiveReason: this.getFalsePositiveReason(context, frameworkContext, shouldAlert)
       };
 
@@ -295,7 +300,7 @@ export class SecurityContextAnalyzer {
     };
   }
 
-  calculateConfidence(context, frameworkContext, shouldAlert) {
+  calculateConfidence(context, frameworkContext) {
     let confidence = 0.5;
 
     // Increase confidence if sanitized

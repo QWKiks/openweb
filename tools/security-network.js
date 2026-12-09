@@ -14,10 +14,10 @@ export class SecurityNetworkAnalyzer {
     const tab = await getActiveTab();
     await attach(tab.id);
 
-    // Enable Network domain
     await sendCommand("Network.enable");
 
-    // Get performance entries for existing requests
+    this._currentHost = new URL(tab.url).hostname;
+
     const perfResult = await sendCommand("Runtime.evaluate", {
       expression: `(() => {
         const entries = performance.getEntriesByType('resource');
@@ -89,7 +89,7 @@ export class SecurityNetworkAnalyzer {
   }
 
   findExternalRequests() {
-    const currentHost = window.location.hostname;
+    const currentHost = this._currentHost || '';
     return this.capturedRequests.filter(req => {
       try {
         const url = new URL(req.name);
@@ -108,7 +108,6 @@ export class SecurityNetworkAnalyzer {
 
   discoverAPIEndpoints() {
     const endpoints = [];
-    const currentHost = window.location.hostname;
 
     for (const req of this.capturedRequests) {
       try {
@@ -251,7 +250,7 @@ export class SecurityNetworkAnalyzer {
           const scripts = document.querySelectorAll('script');
           for (const script of scripts) {
             const content = script.textContent;
-            const wsMatches = content.match(/wss?:\/\/[^'"]+/g);
+            const wsMatches = content.match(/wss?:[/][/][^'"]+/g);
             if (wsMatches) {
               wsConnections.push(...wsMatches);
             }

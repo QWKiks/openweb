@@ -817,14 +817,17 @@ export class VulnerabilityChainAnalyzer {
     return 'EXPLOITATION';
   }
 
+  // eslint-disable-next-line no-unused-vars
   getPrerequisites(step) {
     return [];
   }
 
+  // eslint-disable-next-line no-unused-vars
   getIndicators(step) {
     return [];
   }
 
+  // eslint-disable-next-line no-unused-vars
   getDetectionMethods(step) {
     return [];
   }

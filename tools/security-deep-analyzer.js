@@ -1,3 +1,4 @@
+/* eslint-disable no-undef */
 export class DeepSecurityAnalyzer {
   constructor() {
     this.findings = [];
@@ -102,8 +103,8 @@ export class DeepSecurityAnalyzer {
 
       proto.addEventListener = origAddEventListener; 
 
-      result.eventListeners = 'unknown (requires instrumentation)';
-    } catch (e) {}
+      result.eventListeners = listenerCount || 'unknown (requires instrumentation)';
+    } catch (e) { /* instrumentation not supported */ }
 
     
 
@@ -276,17 +277,12 @@ export class DeepSecurityAnalyzer {
           else if (reg.waiting) result.serviceWorkerScript = reg.waiting.scriptURL;
           else if (reg.active) result.serviceWorkerScript = reg.active.scriptURL;
         }
-      }).catch(() => {});
+      }).catch(() => { /* registration query failed */ });
     }
 
     result.pushManagerSupported = 'PushManager' in window;
     result.cacheStorage = 'caches' in window;
     result.backgroundFetchSupported = 'BackgroundFetchManager' in window;
-
-    if (result.serviceWorkerSupported && !result.serviceWorkerActive) {
-      
-
-    }
 
     return result;
   }
