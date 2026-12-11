@@ -82,6 +82,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
       - name: Install a GitHub release with no system Node.js (macOS/Linux)
         if: runner.os != 'Windows'
         env:
@@ -98,7 +101,18 @@ jobs:
             HOME="$BOOTSTRAP_HOME" USERPROFILE="$BOOTSTRAP_HOME" \
             XDG_CONFIG_HOME="$BOOTSTRAP_HOME/.config" OPENWEB_HOME="$BOOTSTRAP_STATE" \
             OPENWEB_NO_UPDATE_CHECK=1 \
-            bash scripts/bootstrap-install.sh --channel preview --force-runtime --no-start --wait 0 --agents codex
+            bash scripts/bootstrap-install.sh --channel preview --no-start --wait 0 --agents codex
+      - name: Replace outdated system Node.js (macOS/Linux)
+        if: runner.os != 'Windows'
+        env:
+          HOME: ${{ runner.temp }}/openweb-bootstrap-home
+          USERPROFILE: ${{ runner.temp }}/openweb-bootstrap-home
+          CODEX_HOME: ${{ runner.temp }}/openweb-bootstrap-home/.codex
+          OPENWEB_HOME: ${{ runner.temp }}/openweb-bootstrap-state
+          OPENWEB_NO_UPDATE_CHECK: '1'
+        run: |
+          node --version
+          bash scripts/bootstrap-install.sh --channel preview --no-start --wait 0 --agents codex
       - name: Install a GitHub release with no system Node.js (Windows)
         if: runner.os == 'Windows'
         shell: powershell
@@ -114,7 +128,19 @@ jobs:
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:TEMP"
           if (Get-Command node.exe -ErrorAction SilentlyContinue) { throw "Node.js is still on the isolated PATH" }
           if (Get-Command npm.cmd -ErrorAction SilentlyContinue) { throw "npm is still on the isolated PATH" }
-          & ./scripts/bootstrap-install.ps1 -Channel preview -ForceRuntime -NoStart -Wait 0 -Agents codex
+          & ./scripts/bootstrap-install.ps1 -Channel preview -NoStart -Wait 0 -Agents codex
+      - name: Replace outdated system Node.js (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          USERPROFILE: ${{ runner.temp }}/openweb-bootstrap-home
+          APPDATA: ${{ runner.temp }}/openweb-bootstrap-home/AppData/Roaming
+          LOCALAPPDATA: ${{ runner.temp }}/openweb-bootstrap-home/AppData/Local
+          OPENWEB_HOME: ${{ runner.temp }}/openweb-bootstrap-state
+          OPENWEB_NO_UPDATE_CHECK: '1'
+        run: |
+          if ((& node.exe --version).Trim() -notmatch '^v20\.') { throw "CI expected outdated Node.js 20 on PATH" }
+          & ./scripts/bootstrap-install.ps1 -Channel preview -NoStart -Wait 0 -Agents codex
   audit:
     runs-on: ubuntu-latest
     steps:
