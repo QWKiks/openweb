@@ -1,0 +1,11 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.QWKiks/openweb",
+  "title": "OpenWeb",
+  "description": "Local browser automation for AI agents through Chrome, Edge and Firefox extensions.",
+  "repository": { "url": "https://github.com/QWKiks/openweb", "source": "github" },
+  "version": "1.7.2",
+  "packages": [
+    { "registryType": "npm", "identifier": "openweb", "version": "1.7.2", "transport": { "type": "stdio" }, "packageArguments": [{ "type": "positional", "value": "mcp" }] }
+  ]
+}

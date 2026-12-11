@@ -18,71 +18,103 @@ Browser Extension             ← Chrome / Firefox / Edge
 Browser
 ```
 
-## Quick Start
+## Quick start
 
-### Installation
+Requires **Node.js 22.13+ with npm**. The same setup command is intended for macOS, Windows and Linux; CI contains a Node 22/24 matrix for all three systems. A browser extension is also required. Safari is unsupported.
 
-**macOS (Homebrew - Recommended):**
+**Publication status:** this checkout prepares distribution as npm package `openweb`. Before using the npm commands below, the maintainer must verify ownership of that name and publish this implementation. Browser-store listings are not provided yet. Use a source checkout until publication; do not assume an existing package with the same name is this project.
+
+From this repository:
+
 ```bash
-brew tap qwkiks/openweb https://github.com/QWKiks/openweb.git
-brew install openweb
-brew services start openweb
+npm ci
+node cli.js setup --agents codex,claude
 ```
 
-**Manual Install:**
+After the official npm package is published:
+
 ```bash
-git clone https://github.com/QWKiks/openweb.git
-cd openweb
-npm install
+npx -y openweb@latest setup
 ```
 
-### Step 1: Start the Daemon
+For preview code, after a preview is published:
 
 ```bash
-npm start
-# or: node src/daemon.js
+npx -y openweb@next setup --channel preview
 ```
 
-### Step 2: Load the Browser Extension
+`setup` asks which detected AI clients to configure when run interactively. Use `--agents codex,claude` for explicit selection, or `--all` to write configs for every supported client. `--channel stable|preview` selects the **future update channel** and uses the package from which setup was invoked; it does not resolve or download a different release during setup. Ordinary setup runs reuse the active managed runtime and preserve an exact-version pin. Use `setup --reinstall` to explicitly install the currently invoked package again, for example after changing a source checkout.
 
-**Chrome, Edge, Brave, Opera, Vivaldi, Yandex, Arc**
-
-1. Open the extensions page (`chrome://extensions`, `edge://extensions`, ...)
-2. Enable **Developer mode**
-3. Click **Load unpacked** and select the `openweb` project folder
-
-**Firefox 128+**
-
-1. `npm run build:firefox`
-2. Open `about:debugging` → **This Firefox** → **Load Temporary Add-on**
-3. Select `dist/firefox/manifest.json`. Firefox removes temporary add-ons on restart.
-
-Firefox does not let extensions use the debugging protocol, so these work only in Chromium browsers:
-answering an already open alert/confirm (use `dialog(cmd: "auto")` beforehand), `save_as_pdf`, `emulate`,
-and changing the status code of a mocked response. Uploads in Firefox are limited to 3 MB.
-
-Safari is not supported.
-
-When several browsers are connected, all calls go to the first one. Set `OPENWEB_BROWSER`
-(`chrome`, `edge`, `firefox`, `brave`, ...) in the agent's MCP settings to choose.
-
-### Step 3: Connect the Extension
-
-1. Click the OpenWeb icon in your toolbar
-2. Click **Connect** — the status turns green with an animated border
-
-### Step 4: Register MCP with your AI Tools
+On first run, setup installs the current package into a persistent per-user directory. It registers an absolute `node` path and `launcher.mjs`, builds the extension folders, and reuses a healthy compatible daemon or starts a missing local daemon. The AI-client configuration does not depend on the source checkout or an npx cache. By default setup waits up to 30 seconds for an extension connection; `--wait 0` returns immediately after checking. For configuration without starting a daemon:
 
 ```bash
-npm run setup-mcp                  # every agent found on this machine
-npm run setup-mcp -- codex agy     # only these
-npm run setup-mcp -- --check       # what is registered now, changes nothing
-npm run setup-mcp -- print         # snippets for any other agent
+node cli.js setup --agents codex,claude --no-start --wait 0
+```
+
+Setup prints the exact command for the persistent CLI. Use that command for later operations. In the examples below, replace `<state-directory>` with the printed directory:
+
+```bash
+node "<state-directory>/launcher.mjs" doctor
+```
+
+Running setup through npx does not add a global `openweb` executable to your PATH. After publication you can also run `npx -y openweb@latest doctor` or `npx -y openweb@latest update`: these commands forward to the active managed installation. Use the printed launcher to show that installation's offline version.
+
+### Connect the browser
+
+Use the stable `extensions` directory printed by setup. It stays at the same path across updates, preserving the unpacked extension identity:
+
+- **Chrome / Edge and compatible Chromium browsers:** open `chrome://extensions` or `edge://extensions`, enable Developer mode, select **Load unpacked**, and choose the printed `extensions/chrome` or `extensions/edge` folder.
+- **Firefox 128+:** open `about:debugging` → **This Firefox** → **Load Temporary Add-on**, then select the printed `extensions/firefox/manifest.json`. Firefox removes temporary add-ons on restart; permanent distribution requires a signed add-on.
+- **Release archives:** once a release exists, its Chrome/Edge/Firefox ZIPs can be extracted and loaded the same way. These are development/sideload archives, not published store listings.
+
+The extension automatically connects to `ws://127.0.0.1:10086/ws`; there is no main Connect button. Open its popup to check readiness. If you used `--no-start`, run the printed CLI with `daemon start` and wait for the connection. Restart your AI client. First request: “Open https://example.com and read its title.” MCP also starts a missing local daemon on the first browser operation, so a separate OS service is optional. Set `OPENWEB_AUTOSTART=0` to disable this behavior.
+
+Firefox has no debugger API, so answering an already-open dialog (use `dialog(cmd: "auto")` beforehand), `save_as_pdf`, `emulate`, and changing a mocked response's status code are Chromium-only. Firefox uploads are limited to 3 MB.
+
+With multiple connected browsers, `OPENWEB_BROWSER` selects `chrome`, `edge`, `firefox`, `brave`, etc. Without it, calls use the first connected browser.
+
+### Diagnostics and daemon commands
+
+```bash
+node "<state-directory>/launcher.mjs" doctor
+node "<state-directory>/launcher.mjs" doctor --json --updates
+node "<state-directory>/launcher.mjs" daemon status
+node "<state-directory>/launcher.mjs" daemon start
+node "<state-directory>/launcher.mjs" daemon stop
+```
+
+`doctor` checks MCP registration, authenticated daemon access, protocol compatibility, connected extensions and a `list_tabs` browser roundtrip. No connected browser is a failed readiness check. `--no-smoke` skips the roundtrip; `--updates` adds an online registry check. Exit status is nonzero when a check fails. `--version` is offline.
+
+### Update channels and rollback
+
+Use the persistent CLI printed by setup:
+
+```bash
+node "<state-directory>/launcher.mjs" update --check
+node "<state-directory>/launcher.mjs" update --check --json
+node "<state-directory>/launcher.mjs" update
+node "<state-directory>/launcher.mjs" update --channel preview
+node "<state-directory>/launcher.mjs" update --channel stable
+node "<state-directory>/launcher.mjs" update --version 1.7.2
+node "<state-directory>/launcher.mjs" update --rollback
+```
+
+Stable follows npm `latest`; preview follows npm `next`. An exact version pins the installation until you explicitly select another version or channel. Updates install and validate a separate package before changing the active installation. Rollback restores the previous managed installation. Updates and rollback preserve whether the daemon was running. Restart AI clients after update/rollback. Reload unpacked extensions using the same stable `extensions` folder; browser-store versions, when published, will update separately. Compatibility is determined by the OpenWeb protocol version, not exact application-version equality.
+
+A source checkout is not modified by `update`: use Git under your control, run `npm ci`, then run `node cli.js setup --reinstall` to install the changed checkout. A direct Homebrew installation uses `brew update`, `brew upgrade openweb` and, if running its service, `brew services restart openweb`. The first setup from a checkout or Homebrew creates a separate managed installation; use its printed launcher to update that copy.
+
+Release artifacts also include an MCPB bundle for compatible desktop clients and MCP Registry metadata. Creating those files does not publish to a directory or browser store. See [release instructions](docs/releasing.md).
+
+Supported AI clients: `claude`, `claude-desktop`, `codex`, `antigravity` / `agy`, `gemini`, `opencode`, `cursor`, `windsurf`, `vscode`, `zed`, `qwen`, `kimi`.
+
+For development-only registration pointing directly at this checkout:
+
+```bash
+npm run setup-mcp -- codex agy
+npm run setup-mcp -- --check
+npm run setup-mcp -- print
 npm run setup-mcp -- --remove
 ```
-
-Supported: `claude`, `claude-desktop`, `codex`, `antigravity` (app, IDE and `agy` CLI), `gemini`,
-`opencode`, `cursor`, `windsurf`, `vscode`, `zed`, `qwen`, `kimi`. Restart the agent afterwards.
 
 ## Project Structure
 
@@ -182,6 +214,10 @@ openweb/
 npm test                       # Unit tests
 npm run test:e2e               # E2E tests (requires daemon + extension)
 node scripts/build.js chrome   # Build for Chrome
+npm run version:check            # Validate synchronized release metadata
+npm run test:package             # Offline npm-package install and MCP handshake
+npm run test:chrome              # Shared release tarball in a fresh Chrome for Testing profile
+npm run release:artifacts        # ZIPs, npm tarball, MCPB, formula and checksums
 ```
 
 ## Configuration
@@ -189,13 +225,17 @@ node scripts/build.js chrome   # Build for Chrome
 ### Environment Variables
 
 ```bash
-OPENWEB_TOKEN=secret           # Auth token (default: random, in ~/.config/openweb/token)
-OPENWEB_HOME=~/.config/openweb # Where the token and trusted extension IDs are kept
+OPENWEB_TOKEN=secret           # Optional explicit token; otherwise generated in the state directory
+OPENWEB_HOME=/path/to/state    # Override state, tokens, managed releases and extensions
+OPENWEB_AUTOSTART=0            # Disable lazy local daemon startup
+OPENWEB_NO_UPDATE_CHECK=1      # Disable background npm update notifications
 OPENWEB_EXTENSION_IDS=id1,id2  # Allowed extension IDs (default: first one to connect)
 OPENWEB_WS_URL=ws://...        # Custom daemon URL
 OPENWEB_DEBUG=1                # Enable debug logging
 LOG_FORMAT=json                # JSON logging
 ```
+
+State defaults: macOS `~/Library/Application Support/OpenWeb`, Windows `%APPDATA%/OpenWeb`, Linux `$XDG_CONFIG_HOME/openweb` or `~/.config/openweb`. Existing legacy state in `~/.config/openweb` is retained. Setup stores the state path in AI-client configs.
 
 ### MCP Server Options
 

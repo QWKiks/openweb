@@ -6,6 +6,8 @@ import { isRecording, startSession, recordToolCall, recordToolResult, stopSessio
 import { ensureToken, trustExtension, stateDir } from "./auth.js";
 import { isOriginAllowed } from "../lib/origin.js";
 import { validateIncomingMessage } from "../lib/message-validator.js";
+import { VERSION } from "./metadata.js";
+import { PROTOCOL_VERSION, protocolError } from "../lib/protocol.js";
 
 const PORT = parseInt(process.env.OPENWEB_PORT || "10086", 10) || 10086;
 const PATH = "/ws";
@@ -75,6 +77,11 @@ const wss = new WebSocketServer({ port: PORT, host: BIND_HOST, path: PATH, perMe
 const extensions = new Set();
                                                      
 const controllers = new Set();
+const extensionMetadata = new WeakMap();
+const daemonMetadata = () => ({
+  version: VERSION, protocolVersion: PROTOCOL_VERSION, pid: process.pid, capabilities: { shutdown: true },
+  browsers: [...extensions].map((extension) => extensionMetadata.get(extension)),
+});
 
                                                                    
 const extActiveRequests = new Map();
@@ -173,7 +180,7 @@ wss.on("connection", (ws, req) => {
     }
 
     // A connection keeps the role it first took; only that role may send its messages.
-    const requiredRole = { tool_call: "controller", tool_result: "extension", heartbeat: "extension" }[msg.type];
+    const requiredRole = { tool_call: "controller", shutdown: "controller", tool_result: "extension", heartbeat: "extension" }[msg.type];
     const roleChange = (msg.type === "hello" && role === "controller") || (msg.type === "register" && role === "extension");
     if ((requiredRole && role !== requiredRole) || roleChange) {
       log.warn("message rejected — wrong role", { type: msg.type, role: role || "none" });
@@ -190,6 +197,12 @@ wss.on("connection", (ws, req) => {
           ws.close(4003, "Origin not allowed");
           return;
         }
+        const incompatible = protocolError(msg.payload);
+        if (incompatible) {
+          ws.send(JSON.stringify({ type: "hello_nack", error: incompatible }));
+          ws.close(4006, "Incompatible protocol");
+          return;
+        }
         if (!trustExtension(origin)) {
           log.warn(`unknown extension rejected — to trust it instead, delete ${stateDir()}/extensions.json`, { origin });
           isRejected = true;
@@ -199,11 +212,12 @@ wss.on("connection", (ws, req) => {
         role = "extension";
         extensions.add(ws);
         extBrowserId.set(ws, msg.payload?.browserId || "default");
+        extensionMetadata.set(ws, { browserId: msg.payload?.browserId || "default", version: msg.payload?.extensionVersion || "legacy", protocolVersion: msg.payload?.protocolVersion ?? 1 });
         log.info("extension connected", {
           version: msg.payload?.extensionVersion ?? "?",
           browserId: msg.payload?.browserId || "default",
         });
-        ws.send(JSON.stringify({ type: "hello_ack" }));
+        ws.send(JSON.stringify({ type: "hello_ack", version: VERSION, protocolVersion: PROTOCOL_VERSION }));
         break;
       }
 
@@ -280,14 +294,25 @@ wss.on("connection", (ws, req) => {
           ws.close(4001, "Unauthorized");
           return;
         }
+        const incompatible = protocolError(msg);
+        if (incompatible) {
+          ws.send(JSON.stringify({ type: "register_nack", error: incompatible }));
+          ws.close(4006, "Incompatible protocol");
+          return;
+        }
         role = "controller";
         controllers.add(ws);
         log.info("controller registered successfully");
-        ws.send(JSON.stringify({ type: "register_ack" }));
+        ws.send(JSON.stringify({ type: "register_ack", ...daemonMetadata() }));
         break;
       }
 
       case "pong":
+        break;
+
+      case "shutdown":
+        ws.send(JSON.stringify({ type: "shutdown_ack", responseToRequestId: msg.requestId }));
+        setTimeout(() => gracefulShutdown("controller request"), 25);
         break;
 
       case "heartbeat":
@@ -648,6 +673,8 @@ const healthServer = createServer((req, res) => {
   if (req.url === "/health") {
     const body = JSON.stringify({
       status: "ok",
+      version: VERSION,
+      protocolVersion: PROTOCOL_VERSION,
       uptime: process.uptime(),
       browsers: [...extensions].map((e) => extBrowserId.get(e)),
     });

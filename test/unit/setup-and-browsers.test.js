@@ -5,9 +5,19 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { usesEntrypoint } from "../../scripts/setup-mcp.js";
+import { extensionVersion } from "../../scripts/version.js";
 
 const root = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 const manifest = (path) => JSON.parse(readFileSync(root(path), "utf8"));
+
+it("recognizes Windows Codex paths without double escaping or matching unrelated config fields", () => {
+  const launcher = String.raw`C:\Users\Test User\AppData\Roaming\OpenWeb\launcher.mjs`;
+  const toml = `mcp_servers.openweb]\ncommand = "node"\nargs = ${JSON.stringify([launcher, "mcp"])}\n`;
+  assert.equal(usesEntrypoint(toml, launcher), true);
+  assert.equal(usesEntrypoint({ args: [launcher, "mcp"] }, launcher), true);
+  assert.equal(usesEntrypoint({ args: ["wrong.js"], env: { NOTE: launcher } }, launcher), false);
+});
 
 describe("setup-mcp writes each agent's own format", { skip: process.platform === "win32" }, () => {
   const home = mkdtempSync(join(tmpdir(), "openweb-setup-"));
@@ -49,6 +59,7 @@ describe("setup-mcp writes each agent's own format", { skip: process.platform ==
 describe("extension manifests", () => {
   it("Chrome build uses the same manifest as the unpacked folder", () => {
     assert.deepEqual(manifest("config/manifest.chrome.json"), manifest("manifest.json"));
+    assert.equal(manifest("manifest.json").version, extensionVersion(manifest("package.json").version));
   });
 
   it("Firefox loads the background as a module and asks for no Chrome-only permissions", () => {

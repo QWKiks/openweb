@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
 
-const PORT = 23456;
+const PORT = 18000 + (process.pid % 3000) * 2;
 // never touch the real ~/.config/openweb
 const HOME = mkdtempSync(join(tmpdir(), "openweb-test-"));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -34,7 +34,15 @@ describe("Daemon — roles and auth", () => {
       env: { ...process.env, OPENWEB_PORT: String(PORT), OPENWEB_TOKEN: "secret", OPENWEB_HOME: HOME, OPENWEB_EXTENSION_IDS: "", RECORDING: "" },
       stdio: "ignore",
     });
-    await sleep(800);
+    const until = Date.now() + 8000;
+    while (true) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${PORT + 1}/health`, { signal: AbortSignal.timeout(200) });
+        if (response.ok) break;
+      } catch {}
+      if (daemon.exitCode !== null || Date.now() >= until) throw new Error("Test daemon did not start");
+      await sleep(50);
+    }
   });
   after(() => { sockets.forEach((s) => s.close()); daemon.kill(); rmSync(HOME, { recursive: true, force: true }); });
 

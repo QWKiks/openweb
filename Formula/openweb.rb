@@ -1,30 +1,23 @@
 class Openweb < Formula
-  desc "Open-source browser automation daemon and MCP server for AI agents"
+  desc "Local browser automation daemon and MCP server for AI agents"
   homepage "https://github.com/QWKiks/openweb"
-  url "https://github.com/QWKiks/openweb/archive/refs/tags/v1.6.2.tar.gz"
-  sha256 "ec0c0d94cf9c324997ae9afd0acbe6a48771a2c10b919cf4e6bc34c546c16b19"
-  head "https://github.com/QWKiks/openweb.git", branch: "main"
+  url "https://github.com/QWKiks/openweb/releases/download/v1.7.2/openweb-1.7.2.tgz"
+  sha256 "187617072c7edf6d1f2fd44445ce8c4e0f0c801b2d30e8a31ad57ff2fc215ee1"
+  version "1.7.2"
+  license "GPL-3.0-or-later"
 
-  depends_on "node"
+  depends_on "node@22"
 
   def install
-    # Copy all files into libexec directory
     libexec.install Dir["*"]
-
-    # Run npm install inside the libexec directory to pull node_modules dependencies
-    cd libexec do
-      system "npm", "install"
-    end
-
-    # Write a thin executable wrapper script inside bin/
     (bin/"openweb").write <<~EOS
-      #!/usr/bin/env bash
-      exec "#{Formula["node"].opt_bin}/node" "#{libexec}/cli.js" "$@"
+      #!/bin/bash
+      exec "#{Formula["node@22"].opt_bin}/node" "#{libexec}/cli.js" "$@"
     EOS
   end
 
   service do
-    run ["#{Formula["node"].opt_bin}/node", "#{opt_libexec}/src/daemon.js"]
+    run ["#{Formula["node@22"].opt_bin}/node", "#{opt_libexec}/src/daemon.js"]
     keep_alive true
     log_path var/"log/openweb.log"
     error_log_path var/"log/openweb.log"
@@ -32,26 +25,16 @@ class Openweb < Formula
 
   def caveats
     <<~EOS
-      OpenWeb has been installed successfully!
-
-      To complete the setup and link the browser extension:
-        1. Open chrome://extensions (or edge://extensions) in your browser.
-        2. Toggle "Developer mode" on (in the top right corner).
-        3. Click "Load unpacked" and select this directory:
-           #{opt_libexec}
-        4. Click the OpenWeb icon in your toolbar and press "Connect".
-
-      To start the OpenWeb WebSocket daemon in the background via Homebrew:
-        brew services start openweb
-
-      To run manual commands:
-        openweb help
+      Configure your AI clients and browser extension:
         openweb setup
+      Check the authenticated browser connection:
         openweb doctor
+      MCP starts the daemon automatically. For a login service:
+        brew services start openweb
     EOS
   end
 
   test do
-    assert_match "OpenWeb — CLI", shell_output("#{bin}/openweb help")
+    assert_match "1.7.2", shell_output("#{bin}/openweb --version")
   end
 end

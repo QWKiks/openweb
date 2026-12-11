@@ -1,55 +1,9 @@
 #!/usr/bin/env node
-   
-                                  
-                                                                                                                               
-                                        
-   
+// Compatibility entry point for a source checkout after npm ci.
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
-import { execSync } from "child_process";
-import { existsSync, mkdirSync } from "fs";
-import { join } from "path";
-import { homedir } from "os";
-
-const REPO = "https://github.com/QWKiks/openweb.git";
-const INSTALL_DIR = join(homedir(), ".openweb");
-
-console.log("\n  OpenWeb — Install\n");
-
-if (existsSync(join(INSTALL_DIR, "package.json"))) {
-  console.log("  ✓ Already installed at " + INSTALL_DIR);
-} else {
-  console.log("  Cloning from GitHub...");
-  try {
-    execSync(`git clone ${REPO} "${INSTALL_DIR}"`, { stdio: "inherit" });
-  } catch {
-    console.log("  ✗ Git clone failed. Install git or clone manually:");
-    console.log(`    git clone ${REPO} "${INSTALL_DIR}"`);
-    process.exit(1);
-  }
-}
-
-console.log("  Installing dependencies...");
-try {
-  execSync("npm install", { cwd: INSTALL_DIR, stdio: "inherit" });
-} catch {
-  console.log("  ✗ npm install failed");
-  process.exit(1);
-}
-
-console.log("\n  Registering MCP server with AI tools...\n");
-try {
-  execSync("node setup-mcp.js --all", { cwd: INSTALL_DIR, stdio: "inherit" });
-} catch {
-  
-
-}
-
-console.log("\n  ─────────────────────────────────────────────");
-console.log("  Next steps:");
-console.log("    1. Open chrome://extensions");
-console.log("    2. Enable Developer mode (top right)");
-console.log(`    3. Click "Load unpacked" → select:`);
-console.log(`       ${INSTALL_DIR}`);
-console.log("    4. Click the OpenWeb icon → Connect");
-console.log(`    5. Start the daemon:  node ${join(INSTALL_DIR, "daemon.js")}`);
-console.log("\n  Done! Restart your AI tool to pick up MCP.\n");
+const cli = fileURLToPath(new URL("../cli.js", import.meta.url));
+const child = spawn(process.execPath, [cli, "setup", ...process.argv.slice(2)], { stdio: "inherit", windowsHide: true });
+child.on("error", (error) => { console.error(`OpenWeb installer: ${error.message}`); process.exitCode = 1; });
+child.on("close", (code, signal) => { process.exitCode = code ?? (signal === "SIGINT" ? 130 : 1); });

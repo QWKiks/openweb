@@ -1,6 +1,31 @@
 # Changelog
 
+## CI verification follow-up
+
+- Update Express to 4.22.3 and its qs dependency; production npm audit reports no vulnerabilities.
+- Check the shared npm release tarball with npm publication dry-runs on every CI platform.
+- Test first-run extension loading, automatic connection and browser requests in clean Chrome for Testing profiles on Windows and Linux.
+
 ## [Unreleased]
+
+### Added
+- A Git-free, persistent per-user setup with a stable MCP launcher and explicit AI-client selection.
+- Stable (`latest`) and preview (`next`) npm update channels, exact-version pinning and rollback to the previous managed installation.
+- Authenticated `doctor` checks with JSON output, protocol compatibility and a `list_tabs` browser roundtrip.
+- Lazy local daemon startup from MCP and explicit daemon lifecycle commands.
+- Cross-platform CI configuration for Node.js 22/24 on macOS, Windows and Linux, plus offline packed-package smoke tests.
+- Release archives for Chrome/Edge/Firefox, a bundled npm tarball, MCPB, registry metadata, checksums and a generated Homebrew formula.
+
+### Changed
+- Node.js 22.13 or newer is required. `--version` is offline; online checks are explicit or cached background notifications.
+- Browser versions use a numeric fourth component for alpha/beta/rc/stable ordering, with the application version in `version_name`.
+- State uses platform directories while preserving existing legacy state. Setup keeps client configs independent of temporary npx caches.
+- Source installer scripts delegate to the CLI setup instead of cloning repositories or referencing obsolete file paths.
+
+### Distribution status
+- Publication workflows and artifacts are prepared; npm ownership/trusted publishing, registry submission and browser-store uploads/signing still require publisher-account setup. Configuring CI does not establish that its Windows/Linux jobs have already run.
+
+## [1.7.2] - 2026-12-09
 
 ### Breaking
 - The daemon and the SSE transport always require a token (generated in `~/.config/openweb/token`).

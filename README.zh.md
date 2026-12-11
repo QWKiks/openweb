@@ -2,107 +2,108 @@
 
 **[English](README.md)** · **[Русский](README.ru.md)** · **[简体中文](README.zh.md)**
 
-开源浏览器自动化工具，面向 AI 代理。从 Claude Code、Cursor、Windsurf、OpenCode 或任何兼容 MCP 的工具控制 Chrome。
-
-## 架构
-
-```
-AI 代理 (Claude/Cursor/Windsurf)
-    ↓ MCP (stdio)
-MCP 服务器 (mcp-server.js)
-    ↓ WebSocket
-守护进程 (daemon.js)
-    ↓ WebSocket
-Chrome 扩展
-    ↓ CDP
-浏览器
-```
+面向 AI 代理的开源浏览器自动化工具，通过 MCP 从 Claude Code、Codex、Cursor 等客户端控制 Chrome、Edge 和 Firefox。
 
 ## 快速开始
 
-### 安装方法
+需要 **Node.js 22.13+ 和 npm**，以及浏览器扩展。同一安装流程面向 macOS、Windows 和 Linux；CI 已配置这三个系统与 Node 22/24 的测试矩阵。Safari 不受支持。
 
-对于 macOS 用户，强烈建议通过 **Homebrew** 进行本地安装，因为它提供了自动完整性校验：
+**发布状态：** 当前代码准备以 npm 包 `openweb` 分发。使用下面的 npm 命令前，维护者必须确认包名所有权并发布此实现。当前尚未提供浏览器商店链接。发布前请使用源码；同名 npm 包不一定属于本项目。
 
-**macOS (Homebrew - 推荐):**
-```bash
-# 直接添加我们的仓库为 tap 并安装 OpenWeb:
-brew tap qwkiks/openweb https://github.com/QWKiks/openweb.git
-brew install openweb
-
-# 启动后台守护进程服务：
-brew services start openweb
-```
-
-对于其他环境，我们强烈建议使用安全的 **两步安装法**，在执行前检查脚本的完整性：
-
-**Windows (PowerShell - 推荐):**
-```powershell
-# 1. 下载安装脚本：
-Invoke-WebRequest -Uri "https://raw.githubusercontent.com/QWKiks/openweb/main/install.ps1" -OutFile "install.ps1"
-
-# 2. 检查脚本内容确保安全：
-Get-Content install.ps1
-
-# 3. 执行脚本：
-.\install.ps1
-```
-
-**macOS / Linux (Bash - 推荐):**
-```bash
-# 1. 下载安装脚本：
-curl -fsSL -o install.sh https://raw.githubusercontent.com/QWKiks/openweb/main/install.sh
-
-# 2. 检查脚本内容确保安全：
-cat install.sh
-
-# 3. 执行脚本：
-bash install.sh
-```
-
-*(或者，为了快速自动设置，您也可以直接运行单行命令，但需自行承担风险：`irm https://raw.githubusercontent.com/QWKiks/openweb/main/install.ps1 | iex` 或 `curl -fsSL https://raw.githubusercontent.com/QWKiks/openweb/main/install.sh | bash`)*
-
-此脚本将：
-1. 克隆仓库并安装依赖
-2. 在所有检测到的 AI 工具中注册 MCP 服务器
-3. 打印加载 Chrome 扩展的说明
-
-### 手动安装
+在源码仓库内运行：
 
 ```bash
-git clone https://github.com/QWKiks/openweb.git
-cd openweb
-npm install
+npm ci
+node cli.js setup --agents codex,claude
 ```
 
-### 第 1 步：加载 Chrome 扩展
-
-Firefox 128+：运行 `npm run build:firefox`，打开 `about:debugging` →“此 Firefox”→“临时载入附加组件”→ `dist/firefox/manifest.json`。Firefox 不支持应答已打开的对话框、保存 PDF 和设备模拟。
-
-Chrome、Edge、Brave、Opera、Vivaldi、Yandex、Arc：
-
-1. 打开 `chrome://extensions`
-2. 启用 **开发者模式**（右上角）
-3. 点击 **加载已解压的扩展程序** → 选择 `openweb` 文件夹
-4. 扩展图标将出现在工具栏中
-
-### 第 2 步：连接扩展
-
-1. 点击工具栏中的 OpenWeb 图标
-2. 点击 **连接** — 状态变为绿色并带有动画边框
-
-### 第 3 步：在 AI 工具中注册 MCP
+官方 npm 包发布后：
 
 ```bash
-npm run setup-mcp                  # 本机检测到的所有代理
-npm run setup-mcp -- codex agy     # 仅指定的代理
-npm run setup-mcp -- --check       # 查看当前注册情况，不做修改
-npm run setup-mcp -- print         # 输出其他代理可用的配置片段
+npx -y openweb@latest setup
+```
+
+预览版本发布后：
+
+```bash
+npx -y openweb@next setup --channel preview
+```
+
+交互式 `setup` 会列出已检测到的 AI 客户端，供您选择。使用 `--agents codex,claude` 可明确指定；`--all` 为所有受支持客户端写入配置。`--channel stable|preview` 选择**今后的更新通道**，并使用调用 setup 的包，不会解析或下载另一个发行版本。普通的重复 setup 会复用活动托管安装并保留精确版本固定。使用 `setup --reinstall` 可明确重新安装当前调用的包，例如源码变更后。
+
+首次运行时，setup 将当前包安装到持久的用户目录。它配置绝对 Node.js 路径和 `launcher.mjs`，构建扩展目录，复用健康且兼容的守护进程，或启动缺失的本地守护进程。客户端配置不会依赖源码目录或 npx 临时缓存。默认等待扩展连接最多 30 秒，`--wait 0` 不等待。如需只安装和配置：
+
+```bash
+node cli.js setup --agents codex,claude --no-start --wait 0
+```
+
+Setup 会输出持久 CLI 的完整命令。后续操作请使用该命令；以下示例中的 `<state-directory>` 应替换为输出的目录：
+
+```bash
+node "<state-directory>/launcher.mjs" doctor
+```
+
+通过 npx 运行 setup 不会把全局 `openweb` 命令加入 PATH。发布后也可运行 `npx -y openweb@latest doctor` 或 `npx -y openweb@latest update`，命令会转交给活动的托管安装。请使用输出的 launcher 查看该安装的离线版本。
+
+## 连接浏览器
+
+使用 setup 输出的稳定 `extensions` 目录。此路径在更新后保持不变，以保留已解压扩展的身份：
+
+- **Chrome / Edge 及兼容的 Chromium 浏览器：** 打开 `chrome://extensions` 或 `edge://extensions`，启用开发者模式，选择“加载已解压的扩展程序”，并选择输出的 `extensions/chrome` 或 `extensions/edge`。
+- **Firefox 128+：** 打开 `about:debugging` →“此 Firefox”→“临时载入附加组件”，选择输出的 `extensions/firefox/manifest.json`。重启 Firefox 后临时扩展会被移除；永久分发需要签名的附加组件。
+- **发行档案：** 正式发布后，可解压 Chrome/Edge/Firefox ZIP 并以同样方式加载。这些开发/侧载档案不等于已发布的商店扩展。
+
+扩展会自动连接到 `ws://127.0.0.1:10086/ws`，主界面没有“连接”按钮。打开扩展弹窗检查就绪状态。如果使用了 `--no-start`，请在输出的 CLI 命令后加上 `daemon start`，等待连接后重启 AI 客户端。第一个请求可以是：“打开 https://example.com 并读取页面标题。”
+
+MCP 在首次浏览器操作时自动启动缺失的本地守护进程，因此无需单独安装系统服务。设置 `OPENWEB_AUTOSTART=0` 可禁用自动启动。
+
+Firefox 不支持应答已打开的对话框（请提前使用 `dialog(cmd: "auto")`）、`save_as_pdf`、`emulate` 或修改模拟响应的 HTTP 状态码；文件上传限制为 3 MB。多个浏览器连接时，使用 `OPENWEB_BROWSER=chrome`、`edge`、`firefox`、`brave` 等选择目标；默认使用最先连接的浏览器。
+
+## 诊断和更新
+
+```bash
+node "<state-directory>/launcher.mjs" --version
+node "<state-directory>/launcher.mjs" doctor
+node "<state-directory>/launcher.mjs" doctor --json --updates
+node "<state-directory>/launcher.mjs" daemon status
+node "<state-directory>/launcher.mjs" daemon start
+node "<state-directory>/launcher.mjs" daemon stop
+```
+
+`doctor` 检查 MCP 注册、守护进程身份验证、协议兼容性、扩展连接，以及实际的 `list_tabs` 浏览器请求。未连接浏览器时不会报告就绪。`--no-smoke` 跳过浏览器请求；`--updates` 添加在线 npm 检查。检查失败时退出码非零。`--version` 不访问网络。
+
+```bash
+node "<state-directory>/launcher.mjs" update --check
+node "<state-directory>/launcher.mjs" update --check --json
+node "<state-directory>/launcher.mjs" update
+node "<state-directory>/launcher.mjs" update --channel preview
+node "<state-directory>/launcher.mjs" update --channel stable
+node "<state-directory>/launcher.mjs" update --version 1.7.2
+node "<state-directory>/launcher.mjs" update --rollback
+```
+
+Stable 使用 npm `latest` 标签，preview 使用 `next`。指定精确版本后会固定该版本，直到明确选择另一个版本或通道。更新先安装并验证独立包，再切换活动安装；rollback 恢复之前的托管安装。更新和回滚会保留守护进程原先是否运行的状态。更新/回滚后请重启 AI 客户端，并从同一个稳定 `extensions` 目录重新载入解压的扩展。未来发布到商店的扩展将单独更新。兼容性由 OpenWeb 协议版本决定，而非应用版本必须完全相同。
+
+`update` 不会修改 Git 源码目录。请自行更新源码，运行 `npm ci`，再执行 `node cli.js setup --reinstall` 以安装变更后的源码。直接通过 Homebrew 安装的副本使用 `brew update`、`brew upgrade openweb`，以及在使用服务时的 `brew services restart openweb`。首次从源码或 Homebrew 运行 setup 会创建单独的托管安装；请使用其输出的 launcher 更新该副本。
+
+发行文件还包括供兼容桌面客户端使用的 MCPB 包及 MCP Registry 元数据。生成文件本身不会发布到目录或浏览器商店。参见[发布说明](docs/releasing.md)。
+
+支持的客户端：`claude`、`claude-desktop`、`codex`、`antigravity` / `agy`、`gemini`、`opencode`、`cursor`、`windsurf`、`vscode`、`zed`、`qwen`、`kimi`。
+
+开发时可以直接注册源码中的 MCP：
+
+```bash
+npm run setup-mcp -- codex agy
+npm run setup-mcp -- --check
+npm run setup-mcp -- print
 npm run setup-mcp -- --remove
 ```
 
-支持：`claude`、`claude-desktop`、`codex`、`antigravity`（应用、IDE 和 `agy` CLI）、`gemini`、
-`opencode`、`cursor`、`windsurf`、`vscode`、`zed`、`qwen`、`kimi`。注册后请重启代理。
+## 用户文件
+
+默认状态目录：macOS 为 `~/Library/Application Support/OpenWeb`，Windows 为 `%APPDATA%/OpenWeb`，Linux 为 `$XDG_CONFIG_HOME/openweb` 或 `~/.config/openweb`。如果旧的 `~/.config/openweb` 中已有令牌或配置，将继续使用旧目录。`OPENWEB_HOME` 可覆盖路径。该目录保存令牌、受信任扩展、`releases/`、`extensions/`、`install.json` 和 `launcher.mjs`。Setup 将此路径写入 AI 客户端配置。
+
+`OPENWEB_TOKEN` 指定令牌，`OPENWEB_NO_UPDATE_CHECK=1` 禁用后台更新通知，`OPENWEB_DEBUG=1` 启用调试。无需把令牌发送给 AI 聊天。
 
 ## 工具列表
 
@@ -156,27 +157,21 @@ MCP 服务器通过 WebSocket 连接到守护进程，并通过 Model Context Pr
 
 ```bash
 # stdio（默认）— 用于 Claude Desktop、Cursor、Windsurf
-node mcp-server.js
+node mcp/server.js
 
 # SSE — 用于基于 HTTP 的客户端
-node mcp-server.js --transport sse --port 3001
+node mcp/server.js --transport sse --port 3001
 ```
 
 **自定义守护进程 URL：**
 
 ```bash
-OPENWEB_WS_URL=ws://192.168.1.100:10086/ws node mcp-server.js
+OPENWEB_WS_URL=ws://127.0.0.1:10086/ws node mcp/server.js
 ```
 
 ## 安全性
 
-- **病毒分析 (VirusTotal)：** 源代码和扩展程序构建版本已验证为安全。 [分析报告 (0/70 安全/无毒)](https://www.virustotal.com/gui/file/0df903347798d335ab622f8cb27c13c38a086e1d2f5936c8d099840f76b82802?nocache=1)
-- **安全政策：** 请阅读我们的 [SECURITY.md](SECURITY.md) 以详细了解我们的威胁模型、本地主机绑定和来源验证。
-- **身份验证：** 控制器必须提供令牌；首次启动时自动生成于 `~/.config/openweb/token`，也可用 `OPENWEB_TOKEN` 指定
-- 启用令牌时，守护进程拒绝不安全的 `ws://` 连接 — 请使用 `wss://`
-- SSE 传输也需要 `Authorization` 请求头中的 Bearer 令牌
-- 令牌比较使用 `crypto.timingSafeEqual` 防止时序攻击
-
+本地守护进程要求控制器令牌，并检查受信任扩展。默认在状态目录生成令牌，或使用 `OPENWEB_TOKEN` 指定。SSE 传输要求 `Authorization` 中的 Bearer 令牌。不要公开令牌或将本地端口暴露到外部网络。威胁模型和限制见 [SECURITY.md](SECURITY.md)。
 
 ## 项目结构
 

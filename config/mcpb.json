@@ -1,0 +1,19 @@
+{
+  "manifest_version": "0.3",
+  "name": "openweb",
+  "display_name": "OpenWeb",
+  "version": "1.7.2",
+  "description": "Control your browser from an AI assistant through a local OpenWeb extension and daemon.",
+  "author": { "name": "QWKiks", "url": "https://github.com/QWKiks" },
+  "homepage": "https://github.com/QWKiks/openweb",
+  "repository": { "type": "git", "url": "https://github.com/QWKiks/openweb.git" },
+  "license": "GPL-3.0-or-later",
+  "icon": "icon/128.png",
+  "server": {
+    "type": "node",
+    "entry_point": "cli.js",
+    "mcp_config": { "command": "node", "args": ["${__dirname}/cli.js", "mcp"] }
+  },
+  "tools_generated": true,
+  "compatibility": { "platforms": ["darwin", "win32", "linux"], "runtimes": { "node": ">=22.13.0" } }
+}

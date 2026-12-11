@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "OpenWeb",
   "description": "__MSG_description__",
-  "version": "1.6.2",
+  "version": "1.7.2.65535",
   "default_locale": "en",
   "permissions": [
     "tabs",
@@ -33,5 +33,6 @@
       "id": "openweb@qw8k.dev",
       "strict_min_version": "128.0"
     }
-  }
+  },
+  "version_name": "1.7.2"
 }

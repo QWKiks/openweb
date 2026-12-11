@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "OpenWeb",
   "description": "__MSG_description__",
-  "version": "1.6.2",
+  "version": "1.7.2.65535",
   "default_locale": "en",
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'; connect-src ws://127.0.0.1:10086 http://127.0.0.1:10087"
@@ -18,7 +18,9 @@
     "offscreen",
     "scripting"
   ],
-  "host_permissions": ["<all_urls>"],
+  "host_permissions": [
+    "<all_urls>"
+  ],
   "background": {
     "service_worker": "background.js",
     "type": "module"
@@ -33,5 +35,6 @@
     "48": "icon/48.png",
     "128": "icon/128.png"
   },
-  "web_accessible_resources": []
+  "web_accessible_resources": [],
+  "version_name": "1.7.2"
 }

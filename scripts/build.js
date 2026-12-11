@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, cpSync, rmSync, readFileSync, copyFileSync } from "fs";
+import { existsSync, mkdirSync, cpSync, rmSync, readFileSync, writeFileSync } from "fs";
 import { join, dirname, basename } from "path";
 import { fileURLToPath } from "url";
+import { extensionVersion } from "./version.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -26,13 +27,9 @@ for (const file of FILES) {
 }
 
 const manifest = join(ROOT, "config", TARGET === "firefox" ? "manifest.firefox.json" : "manifest.chrome.json");
-copyFileSync(manifest, join(OUT, "manifest.json"));
-
 const { version } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-const manifestVersion = JSON.parse(readFileSync(manifest, "utf8")).version;
-if (version !== manifestVersion) {
-  console.warn(`  ⚠ Version mismatch: package.json=${version}, ${manifest}=${manifestVersion}`);
-}
+const builtManifest = { ...JSON.parse(readFileSync(manifest, "utf8")), version: extensionVersion(version), version_name: version };
+writeFileSync(join(OUT, "manifest.json"), `${JSON.stringify(builtManifest, null, 2)}\n`);
 
 console.log(`  ✓ Built ${TARGET}: ${OUT}`);
 console.log(`  Load it: ${TARGET === "firefox"

@@ -18,6 +18,10 @@ import { appendFileSync, writeFileSync, readFileSync, mkdtempSync, existsSync } 
 import { dirname, join, basename } from "path";
 import { fileURLToPath } from "url";
 import { tmpdir, userInfo } from "os";
+import { daemonURL } from "../src/paths.js";
+import { ensureDaemon } from "../src/runtime.js";
+import { notifyUpdate } from "../src/updates.js";
+import { PROTOCOL_VERSION, protocolError } from "../lib/protocol.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 // Only OpenWeb's own .env: agents start this server inside arbitrary projects, whose .env
@@ -36,7 +40,7 @@ startupLog('MCP server starting...');
 process.on('uncaughtException', (err) => { startupLog('UNCAUGHT EXCEPTION:', err.message, err.stack); throw err; });
 process.on('unhandledRejection', (err) => { startupLog('UNHANDLED REJECTION:', err); });
 
-const DAEMON_URL = process.env.OPENWEB_WS_URL || "ws://127.0.0.1:10086/ws";
+const DAEMON_URL = daemonURL();
 const DEBUG = process.env.OPENWEB_DEBUG === "1" || process.env.OPENWEB_DEBUG === "true";
 
 let currentLogLevel = "info";
@@ -123,6 +127,10 @@ function signature(def) {
 }
 
 let ws = null;
+let daemonRegistered = false;
+let connectionPromise = null;
+let connectionCanStart = false;
+let daemonInfo = {};
 const pendingCalls = new Map();
 let reconnectTimer = null;
 let reconnectDelay = 1000;
@@ -135,7 +143,7 @@ function scheduleReconnect() {
   console.error(`[mcp] reconnecting to daemon in ${delay}ms...`);
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
-    connectToDaemon().catch(() => { });
+    connectToDaemon(false).catch(() => { });
   }, delay);
 }
 
@@ -147,30 +155,51 @@ function resetReconnect() {
   reconnectDelay = 1000;
 }
 
-function connectToDaemon() {
+async function connectToDaemon(start = true) {
+  if (connectionPromise) {
+    const observed = connectionPromise;
+    const couldStart = connectionCanStart;
+    try { await observed; return; }
+    catch (error) {
+      if (!start || couldStart) throw error;
+      if (connectionPromise === observed) connectionPromise = null;
+      return connectToDaemon(start);
+    }
+  }
+  connectionCanStart = start;
+  const pending = (async () => {
+    if (start && process.env.OPENWEB_AUTOSTART !== "0") await ensureDaemon({ url: DAEMON_URL });
+    await openDaemonConnection();
+  })();
+  connectionPromise = pending;
+  try { await pending; } finally { if (connectionPromise === pending) connectionPromise = null; }
+}
+
+function openDaemonConnection() {
   return new Promise((resolve, reject) => {
     logInfo("Connecting to daemon at", DAEMON_URL);
     logDebug("DEBUG mode enabled");
 
-    ws = new WebSocket(DAEMON_URL);
+    const socket = new WebSocket(DAEMON_URL);
+    ws = socket;
 
     const timeout = setTimeout(() => {
       logError("Connection timeout (5s) to", DAEMON_URL);
-      if (ws) ws.close();
+      socket.close();
       reject(new Error("Connection timeout (5s)"));
     }, 5000);
 
-    ws.on("open", () => {
+    socket.on("open", () => {
       logInfo("WebSocket connected to daemon");
       resetReconnect();
-      const registerMsg = { type: "register", timestamp: Date.now() };
+      const registerMsg = { type: "register", timestamp: Date.now(), version: pkg.version, protocolVersion: PROTOCOL_VERSION };
       registerMsg.nonce = randomBytes(16).toString('hex');
       registerMsg.token = readToken();
       logDebug("Sending register message", { nonce: registerMsg.nonce });
-      ws.send(JSON.stringify(registerMsg));
+      socket.send(JSON.stringify(registerMsg));
     });
 
-    ws.on("message", (raw, isBinary) => {
+    socket.on("message", (raw, isBinary) => {
       logDebug("Received message from daemon", { isBinary, length: raw.length });
 
       if (isBinary) {
@@ -202,7 +231,7 @@ function connectToDaemon() {
 
       if (msg.type === "ping") {
         logDebug("Received ping, sending pong");
-        ws.send(JSON.stringify({ type: "pong" }));
+        socket.send(JSON.stringify({ type: "pong" }));
         return;
       }
 
@@ -218,13 +247,19 @@ function connectToDaemon() {
 
       if (msg.type === "register_ack") {
         clearTimeout(timeout);
+        const incompatible = protocolError(msg);
+        if (incompatible) { reject(new Error(incompatible)); socket.close(); return; }
+        daemonRegistered = true;
+        daemonInfo = msg;
         resolve();
         return;
       }
 
       if (msg.type === "register_nack") {
+        clearTimeout(timeout);
         logError("Registration failed", msg.error);
         reject(new Error(`${msg.error || "Auth failed"}. The token is read from OPENWEB_TOKEN or ${stateDir()}/token`));
+        socket.close();
         return;
       }
 
@@ -240,20 +275,21 @@ function connectToDaemon() {
       }
     });
 
-    ws.on("close", () => {
+    socket.on("close", () => {
       clearTimeout(timeout);
       reject(new Error("Connection closed before registration"));
       logError("WebSocket connection closed");
-      ws = null;
+      if (ws === socket) { ws = null; daemonRegistered = false; }
       for (const [id, resolver] of pendingCalls) {
+        if (resolver.socket !== socket) continue;
         logDebug("Rejecting pending call", id);
         pendingCalls.delete(id);
         resolver({ error: "WebSocket disconnected" });
       }
-      scheduleReconnect();
+      if (!ws) scheduleReconnect();
     });
 
-    ws.on("error", (err) => {
+    socket.on("error", (err) => {
       logError("WebSocket error", err.message);
       reject(err);
     });
@@ -265,7 +301,7 @@ function sendToolCall(name, args, progressToken) {
     logInfo("Tool call requested", name);
     logDebug("Tool args", args);
 
-    if (!ws || ws.readyState !== WebSocket.OPEN) {
+    if (!ws || ws.readyState !== WebSocket.OPEN || !daemonRegistered) {
       logError("WebSocket not connected, state:", ws?.readyState);
       try {
         logInfo("Attempting to connect to daemon...");
@@ -320,7 +356,7 @@ function sendToolCall(name, args, progressToken) {
       resolve({ error: `Tool call timed out (${toolTimeout / 1000}s): ${name}` });
     }, toolTimeout);
 
-    pendingCalls.set(requestId, (payload) => {
+    const resolver = (payload) => {
       clearTimeout(timeout);
       if (progressInterval) clearInterval(progressInterval);
       if (payload?.error) {
@@ -329,7 +365,9 @@ function sendToolCall(name, args, progressToken) {
         logInfo("Tool call succeeded", { name, requestId });
       }
       resolve(payload);
-    });
+    };
+    resolver.socket = ws;
+    pendingCalls.set(requestId, resolver);
 
     try {
       ws.send(
@@ -625,13 +663,15 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
   }
 
   if (name === "daemon_status") {
-    if (!ws || ws.readyState !== WebSocket.OPEN) await connectToDaemon().catch(() => {});
-    if (ws?.readyState !== WebSocket.OPEN) return successResult(`daemon disconnected (${DAEMON_URL}). Start it with: npm start`);
+    if (!ws || ws.readyState !== WebSocket.OPEN || !daemonRegistered) {
+      try { await connectToDaemon(); } catch (error) { return fail(`Daemon is not ready: ${error.message}`); }
+    }
+    if (!daemonRegistered) return fail(`daemon disconnected (${DAEMON_URL}). Start it with: openweb daemon start`);
     const health = new URL(DAEMON_URL);
     const browsers = await fetch(`http://${health.hostname}:${Number(health.port || 10086) + 1}/health`, { signal: AbortSignal.timeout(2000) })
       .then((r) => r.json()).then((h) => h.browsers, () => null);
     const list = browsers ? (browsers.length ? browsers.join(", ") : "none: open the extension") : "unknown";
-    return successResult(`daemon connected at ${DAEMON_URL}\nbrowsers: ${list}`);
+    return successResult(`daemon authenticated at ${DAEMON_URL}\nversion: ${daemonInfo.version || "legacy"}; protocol: ${daemonInfo.protocolVersion ?? 1}\nbrowsers: ${list}`);
   }
 
   // the extension cannot see the file system: a wrong path would otherwise "succeed"
@@ -717,3 +757,5 @@ if (transport === "sse") {
   console.error("[mcp] OpenWeb MCP server running (stdio transport)");
   console.error("[mcp] Daemon URL:", DAEMON_URL);
 }
+
+notifyUpdate();

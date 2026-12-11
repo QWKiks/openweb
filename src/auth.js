@@ -1,10 +1,10 @@
 // Local secrets shared by the daemon and its controllers. Node only.
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
-import { randomBytes } from "node:crypto";
-import { homedir } from "node:os";
+import { readFileSync, writeFileSync, mkdirSync, linkSync, rmSync } from "node:fs";
+import { randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { stateDir } from "./paths.js";
 
-export const stateDir = () => process.env.OPENWEB_HOME || join(homedir(), ".config", "openweb");
+export { stateDir } from "./paths.js";
 
 function read(file) {
   try { return readFileSync(join(stateDir(), file), "utf8").trim(); } catch { return ""; }
@@ -24,8 +24,16 @@ export function ensureToken() {
   const existing = readToken();
   if (existing) return existing;
   const token = randomBytes(32).toString("hex");
-  write("token", token);
-  return token;
+  mkdirSync(stateDir(), { recursive: true, mode: 0o700 });
+  const temp = join(stateDir(), `.token-${randomUUID()}`);
+  try {
+    writeFileSync(temp, token, { flag: "wx", mode: 0o600 });
+    try { linkSync(temp, join(stateDir(), "token")); }
+    catch (error) { if (error.code !== "EEXIST") throw error; }
+    const saved = readToken();
+    if (!saved) throw new Error("OpenWeb token file is empty. Remove it and run setup again.");
+    return saved;
+  } finally { rmSync(temp, { force: true }); }
 }
 
 /**

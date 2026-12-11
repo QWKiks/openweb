@@ -9,13 +9,15 @@
 //   node scripts/setup-mcp.js print           snippets for any other agent
 //   options: --remove --dry-run --debug --token
 
-import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync, realpathSync } from "node:fs";
 import { join, dirname, delimiter, resolve } from "node:path";
 import { homedir, platform } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { stateDir } from "../src/paths.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-export const SERVER = join(ROOT, "mcp", "server.js");
+export const SERVER = process.env.OPENWEB_MCP_LAUNCHER || join(ROOT, "mcp", "server.js");
+const SERVER_ARGS = process.env.OPENWEB_MCP_LAUNCHER ? [SERVER, "mcp"] : [SERVER];
 const NAME = "openweb";
 const LEGACY_NAMES = ["webbridge"];
 const OS = platform();
@@ -98,14 +100,14 @@ function jsonFormat(mapPath, entry) {
 
 const withEnv = (object, env, key = "env") => (Object.keys(env).length ? { ...object, [key]: env } : object);
 
-const standard = jsonFormat(() => ["mcpServers"], (env) => withEnv({ command: NODE, args: [SERVER] }, env));
-const claude = jsonFormat(() => ["mcpServers"], (env) => ({ type: "stdio", command: NODE, args: [SERVER], env }));
-const vscode = jsonFormat(() => ["servers"], (env) => withEnv({ type: "stdio", command: NODE, args: [SERVER] }, env));
-const zed = jsonFormat(() => ["context_servers"], (env) => ({ command: NODE, args: [SERVER], env }));
+const standard = jsonFormat(() => ["mcpServers"], (env) => withEnv({ command: NODE, args: SERVER_ARGS }, env));
+const claude = jsonFormat(() => ["mcpServers"], (env) => ({ type: "stdio", command: NODE, args: SERVER_ARGS, env }));
+const vscode = jsonFormat(() => ["servers"], (env) => withEnv({ type: "stdio", command: NODE, args: SERVER_ARGS }, env));
+const zed = jsonFormat(() => ["context_servers"], (env) => ({ command: NODE, args: SERVER_ARGS, env }));
 // opencode 1 reads mcp.<name>; opencode 2 reads that too, or mcp.servers.<name> if the file uses it
 const opencode = jsonFormat(
   (config) => (config.mcp?.servers ? ["mcp", "servers"] : ["mcp"]),
-  (env) => withEnv({ type: "local", command: [NODE, SERVER], enabled: true }, env, "environment"),
+  (env) => withEnv({ type: "local", command: [NODE, ...SERVER_ARGS], enabled: true }, env, "environment"),
 );
 
 /** Codex keeps TOML. Only our own tables are rewritten, the rest of the file is untouched. */
@@ -121,7 +123,7 @@ const toml = {
     return out.join("\n").replace(/\n{3,}/g, "\n\n");
   },
   snippet(env) {
-    const lines = [`[mcp_servers.${NAME}]`, `command = ${JSON.stringify(NODE)}`, `args = [${JSON.stringify(SERVER)}]`, "startup_timeout_sec = 20", "tool_timeout_sec = 180"];
+    const lines = [`[mcp_servers.${NAME}]`, `command = ${JSON.stringify(NODE)}`, `args = ${JSON.stringify(SERVER_ARGS)}`, "startup_timeout_sec = 20", "tool_timeout_sec = 180"];
     if (Object.keys(env).length) lines.push("", `[mcp_servers.${NAME}.env]`, ...Object.entries(env).map(([k, v]) => `${k} = ${JSON.stringify(v)}`));
     return `${lines.join("\n")}\n`;
   },
@@ -178,14 +180,22 @@ export const isInstalled = (target) =>
   Boolean(target.command && onPath(target.command)) ||
   (target.present ? target.present() : target.files().some((f) => existsSync(f)));
 
+export function usesEntrypoint(entry, path) {
+  if (typeof entry === "string") {
+    const args = entry.match(/^args\s*=\s*(\[[^\n]*\])/m)?.[1];
+    try { return JSON.parse(args).includes(path); } catch { return false; }
+  }
+  return Array.isArray(entry?.args) ? entry.args.includes(path)
+    : Array.isArray(entry?.command) && entry.command.includes(path);
+}
 
 export function checkTargets() {
   return TARGETS.filter(isInstalled).map((target) => {
     const files = target.files().map((file) => {
       try {
         const { entry, legacy } = target.format.current(file);
-        const text = JSON.stringify(entry ?? "");
-        const state = !entry ? "not registered" : text.includes(JSON.stringify(SERVER).slice(1, -1)) ? "ok" : "points elsewhere";
+        const valid = [SERVER, join(stateDir(), "launcher.mjs")].some((path) => existsSync(path) && usesEntrypoint(entry, path));
+        const state = !entry ? "not registered" : valid ? "ok" : "points elsewhere";
         return { file, state, legacy };
       } catch (err) {
         return { file, state: err.message, legacy: [] };
@@ -210,6 +220,9 @@ function main(argv) {
   const words = [...argv.filter((a) => !a.startsWith("--")), ...[...flags].filter(known)];
 
   const env = {};
+  for (const key of ["OPENWEB_HOME", "OPENWEB_PORT", "OPENWEB_WS_URL", "OPENWEB_BROWSER", "OPENWEB_AUTOSTART", "OPENWEB_NO_UPDATE_CHECK"]) {
+    if (process.env[key]) env[key] = process.env[key];
+  }
   if (flags.has("debug")) env.OPENWEB_DEBUG = "1";
   if (flags.has("token") && process.env.OPENWEB_TOKEN) env.OPENWEB_TOKEN = process.env.OPENWEB_TOKEN;
 
@@ -260,6 +273,6 @@ function main(argv) {
   return failed ? 1 : 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(resolve(process.argv[1]))).href) {
   process.exitCode = main(process.argv.slice(2));
 }

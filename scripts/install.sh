@@ -1,44 +1,11 @@
 #!/usr/bin/env bash
-# OpenWeb — Bash installer
-# Secure installation:
-#   curl -fsSL -o install.sh https://raw.githubusercontent.com/QWKiks/openweb/main/install.sh
-#   cat install.sh # inspect script integrity
-#   bash install.sh
+# Source-checkout wrapper. Install Node.js >=22.13 and run npm ci first.
+set -euo pipefail
 
-REPO="https://github.com/QWKiks/openweb.git"
-DIR="$HOME/.openweb"
-
-echo ""
-echo "  OpenWeb — Install"
-echo ""
-
-if [ -f "$DIR/package.json" ]; then
-  echo "  ✓ Already installed at $DIR"
-else
-  echo "  Cloning from GitHub..."
-  git clone "$REPO" "$DIR" || {
-    echo "  ✗ Git clone failed. Install git or clone manually:"
-    echo "    git clone $REPO \"$DIR\""
-    exit 1
-  }
+if ! command -v node >/dev/null 2>&1; then
+  echo "OpenWeb: install Node.js LTS >=22.13 with npm, then run npm ci in the checkout." >&2
+  exit 127
 fi
 
-echo "  Installing dependencies..."
-cd "$DIR" && npm install
-
-echo ""
-echo "  Registering MCP server with AI tools..."
-cd "$DIR" && node setup-mcp.js --all || true
-
-echo ""
-echo "  ─────────────────────────────────────────────"
-echo "  Next steps:"
-echo "    1. Open chrome://extensions"
-echo "    2. Enable Developer mode (top right)"
-echo "    3. Click 'Load unpacked' → select:"
-echo "       $DIR"
-echo "    4. Click the OpenWeb icon → Connect"
-echo "    5. Start the daemon:  node $DIR/daemon.js"
-echo ""
-echo "  Done! Restart your AI tool to pick up MCP."
-echo ""
+OPENWEB_SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+exec node "$OPENWEB_SCRIPT_DIR/../cli.js" setup "$@"
