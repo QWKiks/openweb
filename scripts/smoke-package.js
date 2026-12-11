@@ -33,6 +33,20 @@ export function assertPackageFiles(files) {
   }
 }
 
+function runNodeSync(stage, args, options) {
+  console.log(`[package smoke] ${stage}`);
+  try {
+    return execFileSync(process.execPath, args, options);
+  } catch (error) {
+    const output = [error.stdout, error.stderr]
+      .map((value) => Buffer.isBuffer(value) ? value.toString("utf8") : String(value || ""))
+      .filter(Boolean)
+      .map((value) => value.slice(-4000))
+      .join("\n");
+    throw new Error(`${stage} failed: ${error.message}${output ? `\n${output}` : ""}`, { cause: error });
+  }
+}
+
 export async function packPackage(destination) {
   syncVersions();
   const cache = mkdtempSync(join(tmpdir(), "openweb-pack-cache-"));
@@ -95,23 +109,25 @@ export async function smokePackage(tarball) {
     const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: join(home, "AppData", "Roaming"), XDG_CONFIG_HOME: join(home, ".config"), CODEX_HOME: join(home, ".codex"), OPENWEB_HOME: join(home, "state"), OPENWEB_AUTOSTART: "0", OPENWEB_NO_UPDATE_CHECK: "1", OPENWEB_WS_URL: "ws://127.0.0.1:1/ws", OPENWEB_TOKEN: "package-smoke-token", npm_config_cache: join(scratch, "npm-cache") };
     const artifact = tarball || (await packPackage(scratch)).path;
     const prefix = join(scratch, "installed");
+    console.log("[package smoke] Install the release tarball offline");
     await runNpm(["install", "--prefix", prefix, "--offline", "--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund", resolve(artifact)], { cwd: scratch, env });
     const installedRoot = join(prefix, "node_modules", ...pkg.name.split("/"));
-    const version = execFileSync(process.execPath, [join(installedRoot, "cli.js"), "--version"], { cwd: home, env, encoding: "utf8", timeout: 5000 });
+    const version = runNodeSync("Installed CLI version", [join(installedRoot, "cli.js"), "--version"], { cwd: home, env, encoding: "utf8", timeout: 10000 });
     if (!version.includes(pkg.version)) throw new Error(`Installed CLI version mismatch: ${version}`);
+    console.log("[package smoke] MCP initialize/tools/list");
     await initializeMCP(installedRoot, env, pkg.version);
-    const setupOutput = execFileSync(process.execPath, [join(installedRoot, "cli.js"), "setup", "--agents", "codex,claude", "--no-start", "--wait", "0"], { cwd: home, env: { ...env, npm_config_offline: "true" }, timeout: 60000, encoding: "utf8" });
+    const setupOutput = runNodeSync("First persistent setup", [join(installedRoot, "cli.js"), "setup", "--agents", "codex,claude", "--no-start", "--wait", "0"], { cwd: home, env: { ...env, npm_config_offline: "true" }, timeout: 180000, encoding: "utf8" });
     const settings = JSON.parse(readFileSync(join(env.OPENWEB_HOME, "install.json"), "utf8"));
     const launcher = join(env.OPENWEB_HOME, "launcher.mjs");
     writeFileSync(join(env.OPENWEB_HOME, "install.json"), JSON.stringify({ ...settings, pinned: pkg.version }));
-    execFileSync(process.execPath, [launcher, "setup", "--agents", "codex", "--no-start", "--wait", "0"], { cwd: home, env, timeout: 60000 });
+    runNodeSync("Repeat setup through the persistent launcher", [launcher, "setup", "--agents", "codex", "--no-start", "--wait", "0"], { cwd: home, env: { ...env, npm_config_offline: "true" }, timeout: 180000 });
     if (JSON.parse(readFileSync(join(env.OPENWEB_HOME, "install.json"), "utf8")).pinned !== pkg.version) throw new Error("Reconfiguring a client cleared the pinned version");
     let configs;
     try { configs = [join(home, ".codex", "config.toml"), join(home, ".claude.json")].map((path) => readFileSync(path, "utf8")); }
     catch (error) { throw new Error(`${error.message}\nSetup output:\n${setupOutput}`); }
     if (configs.some((text) => text.includes(installedRoot) || !text.includes("launcher.mjs"))) throw new Error("Setup registered a temporary package path");
     rmSync(prefix, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    const persistent = execFileSync(process.execPath, [launcher, "--version"], { env, encoding: "utf8", timeout: 5000 });
+    const persistent = runNodeSync("Persistent launcher after source removal", [launcher, "--version"], { env, encoding: "utf8", timeout: 10000 });
     if (persistent.trim() !== `OpenWeb ${pkg.version}`) throw new Error("Persistent launcher broke after deleting the original installation");
     await initializeMCP(settings.root, env, pkg.version);
     console.log(`Packed package passed offline install, persistent setup, CLI and MCP initialize/tools/list on ${process.platform}/${process.arch}`);

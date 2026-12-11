@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, renameSync, rmSync, realpathSync, cpSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { ROOT, PACKAGE } from "./metadata.js";
@@ -35,7 +35,9 @@ export async function installPackage(source, { expectedVersion, run = runNpm } =
   mkdirSync(stateFile("releases"), { recursive: true, mode: 0o700 });
   const stage = mkdtempSync(join(stateFile("releases"), "release-"));
   try {
-    await run(["install", "--prefix", stage, "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock", source], { cwd: stage });
+    const args = ["install", "--prefix", stage, "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund", "--no-package-lock"];
+    if (isAbsolute(source) && existsSync(source)) args.push("--offline");
+    await run([...args, source], { cwd: stage });
     const root = join(stage, "node_modules", ...PACKAGE.name.split("/"));
     const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
     if (pkg.name !== PACKAGE.name || !validateVersion(pkg.version) || (expectedVersion && pkg.version !== expectedVersion)) throw new Error("Installed package identity/version does not match the requested release");

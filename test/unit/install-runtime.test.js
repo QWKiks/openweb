@@ -14,7 +14,8 @@ describe("persistent installation", () => {
   const saved = process.env.OPENWEB_HOME;
   before(() => { process.env.OPENWEB_HOME = home; });
   after(() => { if (saved === undefined) delete process.env.OPENWEB_HOME; else process.env.OPENWEB_HOME = saved; rmSync(home, { recursive: true, force: true }); });
-  const install = (version, name = PACKAGE.name) => installPackage("fixture.tgz", { expectedVersion: version, run: async (_args, { cwd }) => {
+  const install = (version, name = PACKAGE.name, source = "fixture.tgz", onArgs = () => {}) => installPackage(source, { expectedVersion: version, run: async (args, { cwd }) => {
+    onArgs(args);
     const root = join(cwd, "node_modules", ...PACKAGE.name.split("/"));
     for (const dir of ["mcp", "src", "scripts"]) mkdirSync(join(root, dir), { recursive: true });
     writeFileSync(join(root, "package.json"), JSON.stringify({ name, version, type: "module" }));
@@ -40,6 +41,13 @@ describe("persistent installation", () => {
     await assert.rejects(() => install("1.8.0", "someone-else"), /identity/);
     assert.deepEqual(readState("install.json"), settings);
     assert.ok(existsSync(settings.root));
+  });
+  it("installs a local release archive without contacting the registry", async () => {
+    const tarball = join(home, "openweb-local.tgz");
+    writeFileSync(tarball, "fixture");
+    let args;
+    await install("1.8.0", PACKAGE.name, tarball, (installArgs) => { args = installArgs; });
+    assert.ok(args.includes("--offline"));
   });
   it("caches registry checks separately for stable and preview", async () => {
     let requests = 0;
