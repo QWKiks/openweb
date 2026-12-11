@@ -1,12 +1,8 @@
 # Changelog
 
-## CI verification follow-up
-
-- Update Express to 4.22.3 and its qs dependency; production npm audit reports no vulnerabilities.
-- Check the shared npm release tarball with npm publication dry-runs on every CI platform.
-- Test first-run extension loading, automatic connection and browser requests in clean Chrome for Testing profiles on Windows and Linux.
-
 ## [Unreleased]
+
+## [1.8.0-beta.1] - 2026-12-11
 
 ### Added
 - A Git-free, persistent per-user setup with a stable MCP launcher and explicit AI-client selection.
@@ -23,7 +19,8 @@
 - Source installer scripts delegate to the CLI setup instead of cloning repositories or referencing obsolete file paths.
 
 ### Distribution status
-- Publication workflows and artifacts are prepared; npm ownership/trusted publishing, registry submission and browser-store uploads/signing still require publisher-account setup. Configuring CI does not establish that its Windows/Linux jobs have already run.
+- This GitHub prerelease includes the npm tarball and browser archives, but does not publish to npm or move the `next` dist-tag. npm package ownership and trusted publishing must be verified before enabling npm prereleases.
+- MCP Registry submission and browser-store uploads/signing still require publisher-account setup.
 
 ## [1.7.2] - 2026-12-09
 

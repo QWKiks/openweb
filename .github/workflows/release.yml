@@ -32,7 +32,14 @@ jobs:
           path: dist/release/
       - name: Verify the exact release tarball
         run: node scripts/publish-release.js --verify-only
+      - name: Publish GitHub prerelease without npm
+        if: ${{ contains(github.ref_name, '-') && vars.NPM_PUBLISH_PRERELEASE != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: node scripts/publish-release.js --github-only
       - name: Publish npm and GitHub release
+        if: ${{ !contains(github.ref_name, '-') || vars.NPM_PUBLISH_PRERELEASE == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

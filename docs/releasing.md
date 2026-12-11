@@ -41,7 +41,7 @@ node scripts/publish-release.js --verify-only
 | `1.8.0-rc.1` | `1.8.0.20001` | `1.8.0-rc.1` |
 | `1.8.0` | `1.8.0.65535` | `1.8.0` |
 
-This ordering permits preview-to-stable extension upgrades. A GitHub release tag must exactly match `v` plus the package version. Stable publishes to npm `latest`; prereleases publish to `next` and are marked as GitHub prereleases.
+This ordering permits preview-to-stable extension upgrades. A GitHub release tag must exactly match `v` plus the package version. Stable releases publish to npm `latest`. Prerelease tags create GitHub prereleases and upload their artifacts without publishing to npm by default. After verifying npm package ownership and trusted publishing, set the repository Actions variable `NPM_PUBLISH_PRERELEASE=true` to also publish prereleases to npm `next`.
 
 ## Setup and installation state
 
@@ -83,7 +83,7 @@ This exercises the actual extension and npm installation on the runner. It does 
 
 After the reviewed version and formula are committed, create and push its matching tag, for example `v1.8.0-beta.1`. `.github/workflows/release.yml` first calls the full CI workflow. Its Node 24 build job creates and uploads one `release-artifacts` artifact containing all release files. Every Node 22/24 job on Ubuntu/macOS/Windows downloads that same artifact and runs `node scripts/smoke-package.js --release` against its npm tarball. The smoke command validates the package/version metadata and SHA-256 before installation. Source unit tests, extension builds and a production-dependency audit also run; publication waits for all jobs.
 
-The publishing job downloads the verified `release-artifacts` artifact without rebuilding or repacking it. It verifies the same tarball again, creates a draft GitHub release and uploads the downloaded assets. It publishes those exact tarball bytes to npm through OIDC using the computed tag, then makes the GitHub release public. The generated Homebrew formula remains bound to that tarball's hash. Preview releases do not become GitHub's latest stable release.
+The publishing job downloads the verified `release-artifacts` artifact without rebuilding or repacking it. It verifies the same tarball again, creates a draft GitHub release and uploads the downloaded assets. Stable tags publish the exact tarball bytes to npm through OIDC using the computed `latest` tag, then make the GitHub release public. Prerelease tags skip npm and publish only the GitHub prerelease and its assets by default. Set the repository Actions variable `NPM_PUBLISH_PRERELEASE=true` only after confirming package ownership and npm trusted publishing to also publish prereleases to npm with the `next` tag. Preview releases do not become GitHub's latest stable release. The generated Homebrew formula remains bound to that tarball's hash.
 
 If publication stops partway through, inspect both npm and the GitHub draft before retrying. An already-published npm version cannot be republished. If npm succeeded and only finalizing the GitHub release failed, finalize the existing draft instead of publishing the same package again. If npm never published, resolve the account/configuration error and remove or reuse the draft through an authorized maintainer action before rerunning; the workflow deliberately does not overwrite existing releases.
 

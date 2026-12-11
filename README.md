@@ -37,11 +37,13 @@ After the official npm package is published:
 npx -y openweb@latest setup
 ```
 
-For preview code, after a preview is published:
+For preview code, after an npm prerelease is published:
 
 ```bash
 npx -y openweb@next setup --channel preview
 ```
+
+GitHub prereleases include a portable npm tarball and browser archives, but do not update npm's `next` tag by default. To try a GitHub-only prerelease, download its `.tgz` asset and install it with `npm install --global ./openweb-<version>.tgz`; run `openweb setup` afterward. Automatic preview updates become available only after an npm prerelease is published.
 
 `setup` asks which detected AI clients to configure when run interactively. Use `--agents codex,claude` for explicit selection, or `--all` to write configs for every supported client. `--channel stable|preview` selects the **future update channel** and uses the package from which setup was invoked; it does not resolve or download a different release during setup. Ordinary setup runs reuse the active managed runtime and preserve an exact-version pin. Use `setup --reinstall` to explicitly install the currently invoked package again, for example after changing a source checkout.
 
