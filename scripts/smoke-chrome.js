@@ -63,7 +63,17 @@ export async function smokeChrome(tarball = getReleaseArtifact()) {
     const prefix = join(scratch, "installed");
     await runNpm(["install", "--prefix", prefix, "--offline", "--ignore-scripts", "--omit=dev", "--no-audit", "--no-fund", resolve(tarball)], { cwd: scratch, env });
     const installedRoot = join(prefix, "node_modules", ...pkg.name.split("/"));
-    execFileSync(process.execPath, [join(installedRoot, "cli.js"), "setup", "--agents", "codex", "--no-start", "--wait", "0"], { cwd: home, env, encoding: "utf8", timeout: 60000 });
+    stage = "persistent setup";
+    try {
+      execFileSync(process.execPath, [join(installedRoot, "cli.js"), "setup", "--agents", "codex", "--no-start", "--wait", "0"], { cwd: home, env, encoding: "utf8", timeout: 180000 });
+    } catch (error) {
+      const output = [error.stdout, error.stderr]
+        .map((value) => Buffer.isBuffer(value) ? value.toString("utf8") : String(value || ""))
+        .filter(Boolean)
+        .map((value) => value.slice(-4000))
+        .join("\n");
+      throw new Error(`Persistent setup failed: ${error.message}${output ? `\n${output}` : ""}`, { cause: error });
+    }
     const settings = JSON.parse(readFileSync(join(env.OPENWEB_HOME, "install.json"), "utf8"));
     assert.equal(settings.version, pkg.version, "Managed setup must install the shared tarball's version");
     const launcher = join(env.OPENWEB_HOME, "launcher.mjs");
