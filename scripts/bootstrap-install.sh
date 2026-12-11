@@ -112,12 +112,19 @@ else
     release_json="$(curl --proto '=https' --tlsv1.2 --fail --location --silent --show-error --retry 2 --connect-timeout 20 \
       -H 'Accept: application/vnd.github+json' -H 'User-Agent: OpenWeb-bootstrap' \
       "https://api.github.com/repos/$REPOSITORY/releases/latest")"
-    RELEASE_TAG="$(printf '%s\n' "$release_json" | awk -F '"' '/"tag_name"[[:space:]]*:/ { print $4; exit }')"
+    RELEASE_TAG="$(printf '%s\n' "$release_json" | awk -F '"' -v RS=',' '
+      /^[^"]*"tag_name"[[:space:]]*:/ && $4 ~ /^v[0-9]+\.[0-9]+\.[0-9]+$/ { print $4; exit }
+    ')"
   else
     release_json="$(curl --proto '=https' --tlsv1.2 --fail --location --silent --show-error --retry 2 --connect-timeout 20 \
       -H 'Accept: application/vnd.github+json' -H 'User-Agent: OpenWeb-bootstrap' \
       "https://api.github.com/repos/$REPOSITORY/releases?per_page=100")"
-    RELEASE_TAG="$(printf '%s\n' "$release_json" | awk -F '"' '/"tag_name"[[:space:]]*:/ { candidate = $4 } /"prerelease"[[:space:]]*:[[:space:]]*true/ { print candidate; exit }')"
+    RELEASE_TAG="$(printf '%s\n' "$release_json" | awk -F '"' -v RS=',' '
+      /^[^"]*"tag_name"[[:space:]]*:/ {
+        candidate = ($4 ~ /^v[0-9]+\.[0-9]+\.[0-9]+-((alpha|beta|rc)\.[0-9]+)$/) ? $4 : ""
+      }
+      /^[[:space:]]*"prerelease"[[:space:]]*:[[:space:]]*true[[:space:]}]*$/ && candidate != "" { print candidate; exit }
+    ')"
   fi
 fi
 if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-((alpha|beta|rc)\.[0-9]+))?$ ]]; then
