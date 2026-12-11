@@ -49,12 +49,72 @@ jobs:
         run: node scripts/smoke-package.js --release
       - name: Check npm publication without publishing
         run: node scripts/check-npm-publication.js
+      - name: Install a GitHub release with compatible system Node.js (macOS/Linux)
+        if: matrix.node == 24 && runner.os != 'Windows'
+        env:
+          HOME: ${{ runner.temp }}/openweb-system-node-home
+          USERPROFILE: ${{ runner.temp }}/openweb-system-node-home
+          CODEX_HOME: ${{ runner.temp }}/openweb-system-node-home/.codex
+          OPENWEB_HOME: ${{ runner.temp }}/openweb-system-node-state
+          OPENWEB_NO_UPDATE_CHECK: '1'
+        run: bash scripts/bootstrap-install.sh --channel preview --no-start --wait 0 --agents codex
+      - name: Install a GitHub release with compatible system Node.js (Windows)
+        if: matrix.node == 24 && runner.os == 'Windows'
+        shell: powershell
+        env:
+          USERPROFILE: ${{ runner.temp }}/openweb-system-node-home
+          APPDATA: ${{ runner.temp }}/openweb-system-node-home/AppData/Roaming
+          LOCALAPPDATA: ${{ runner.temp }}/openweb-system-node-home/AppData/Local
+          OPENWEB_HOME: ${{ runner.temp }}/openweb-system-node-state
+          OPENWEB_NO_UPDATE_CHECK: '1'
+        run: ./scripts/bootstrap-install.ps1 -Channel preview -NoStart -Wait 0 -Agents codex
       - name: Install Chrome for Testing
         if: matrix.node == 24 && matrix.os != 'macos-latest'
         run: npx --no-install puppeteer browsers install chrome
       - name: Verify Chrome extension on a clean profile
         if: matrix.node == 24 && matrix.os != 'macos-latest'
         run: node scripts/smoke-chrome.js
+  bootstrap:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install a GitHub release with no system Node.js (macOS/Linux)
+        if: runner.os != 'Windows'
+        env:
+          BOOTSTRAP_HOME: ${{ runner.temp }}/openweb-bootstrap-home
+          BOOTSTRAP_STATE: ${{ runner.temp }}/openweb-bootstrap-state
+        run: |
+          mkdir -p "$BOOTSTRAP_HOME" "$BOOTSTRAP_STATE"
+          isolated_path="/usr/bin:/bin:/usr/sbin:/sbin"
+          if env PATH="$isolated_path" bash -c 'command -v node >/dev/null 2>&1 || command -v npm >/dev/null 2>&1'; then
+            echo "Node.js/npm is still on the isolated PATH" >&2
+            exit 1
+          fi
+          env PATH="$isolated_path" \
+            HOME="$BOOTSTRAP_HOME" USERPROFILE="$BOOTSTRAP_HOME" \
+            XDG_CONFIG_HOME="$BOOTSTRAP_HOME/.config" OPENWEB_HOME="$BOOTSTRAP_STATE" \
+            OPENWEB_NO_UPDATE_CHECK=1 \
+            bash scripts/bootstrap-install.sh --channel preview --force-runtime --no-start --wait 0 --agents codex
+      - name: Install a GitHub release with no system Node.js (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $testHome = Join-Path $env:RUNNER_TEMP "openweb-bootstrap-home"
+          $testState = Join-Path $env:RUNNER_TEMP "openweb-bootstrap-state"
+          New-Item -ItemType Directory -Force -Path $testHome, $testState | Out-Null
+          $env:USERPROFILE = $testHome
+          $env:APPDATA = Join-Path $testHome "AppData/Roaming"
+          $env:LOCALAPPDATA = Join-Path $testHome "AppData/Local"
+          $env:OPENWEB_HOME = $testState
+          $env:OPENWEB_NO_UPDATE_CHECK = "1"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:TEMP"
+          if (Get-Command node.exe -ErrorAction SilentlyContinue) { throw "Node.js is still on the isolated PATH" }
+          if (Get-Command npm.cmd -ErrorAction SilentlyContinue) { throw "npm is still on the isolated PATH" }
+          & ./scripts/bootstrap-install.ps1 -Channel preview -ForceRuntime -NoStart -Wait 0 -Agents codex
   audit:
     runs-on: ubuntu-latest
     steps:

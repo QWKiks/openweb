@@ -7,12 +7,12 @@
     "url": "https://github.com/QWKiks/openweb",
     "source": "github"
   },
-  "version": "1.8.0-beta.1",
+  "version": "1.8.0-beta.2",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "openweb",
-      "version": "1.8.0-beta.1",
+      "version": "1.8.0-beta.2",
       "transport": {
         "type": "stdio"
       },

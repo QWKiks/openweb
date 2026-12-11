@@ -20,30 +20,36 @@ Browser
 
 ## Quick start
 
-Requires **Node.js 22.13+ with npm**. The same setup command is intended for macOS, Windows and Linux; CI contains a Node 22/24 matrix for all three systems. A browser extension is also required. Safari is unsupported.
+You do **not** need Node.js or npm installed. The bootstrap works on macOS, Windows and Linux with glibc (x64/arm64), reuses Node.js 22.13+ when available, or installs a private Node.js 24 runtime in your user directory. It downloads the selected GitHub release and verifies its SHA-256 checksum before installing it offline. Internet access is required for the first install. Safari is unsupported.
 
-**Publication status:** this checkout prepares distribution as npm package `openweb`. Before using the npm commands below, the maintainer must verify ownership of that name and publish this implementation. Browser-store listings are not provided yet. Use a source checkout until publication; do not assume an existing package with the same name is this project.
+For the current preview release, run one of these:
 
-From this repository:
+**macOS / Linux**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.2/scripts/bootstrap-install.sh -o /tmp/openweb-bootstrap-install.sh
+bash /tmp/openweb-bootstrap-install.sh --channel preview --agents codex,claude
+```
+
+**Windows PowerShell**
+
+```powershell
+$installer = Join-Path $env:TEMP "openweb-bootstrap-install.ps1"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.2/scripts/bootstrap-install.ps1" -OutFile $installer
+powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Channel preview -Agents "codex,claude"
+```
+
+Use `--channel stable` on macOS/Linux or `-Channel stable` on Windows to select the latest stable GitHub release. The preview installer selects the newest GitHub prerelease. Add `--all` / `-All` to configure every supported AI client, or change the client list passed to `--agents` / `-Agents`.
+
+This project currently publishes prereleases on GitHub, not npm. The installer uses the release `.tgz` directly, so users do not run `npm ci` or download and unpack a tarball themselves. `npm ci` is only needed to work from a source checkout:
 
 ```bash
 npm ci
 node cli.js setup --agents codex,claude
 ```
 
-After the official npm package is published:
-
-```bash
-npx -y openweb@latest setup
-```
-
-For preview code, after an npm prerelease is published:
-
-```bash
-npx -y openweb@next setup --channel preview
-```
-
-GitHub prereleases include a portable npm tarball and browser archives, but do not update npm's `next` tag by default. To try a GitHub-only prerelease, download its `.tgz` asset and install it with `npm install --global ./openweb-<version>.tgz`; run `openweb setup` afterward. Automatic preview updates become available only after an npm prerelease is published.
+GitHub-only prereleases are not visible to the npm-based `update --check` command. Run the bootstrap installer again to install the newest GitHub preview. npm `latest` / `next` updates will be available after npm publication is configured.
 
 `setup` asks which detected AI clients to configure when run interactively. Use `--agents codex,claude` for explicit selection, or `--all` to write configs for every supported client. `--channel stable|preview` selects the **future update channel** and uses the package from which setup was invoked; it does not resolve or download a different release during setup. Ordinary setup runs reuse the active managed runtime and preserve an exact-version pin. Use `setup --reinstall` to explicitly install the currently invoked package again, for example after changing a source checkout.
 
@@ -53,7 +59,7 @@ On first run, setup installs the current package into a persistent per-user dire
 node cli.js setup --agents codex,claude --no-start --wait 0
 ```
 
-Setup prints the exact command for the persistent CLI. Use that command for later operations. In the examples below, replace `<state-directory>` with the printed directory:
+Setup prints the exact command for the persistent CLI, including the Node executable path. Copy it for later operations. The examples below use `node` as shorthand; if the bootstrap installed a private runtime, replace `node` with the executable path printed by setup. Replace `<state-directory>` with the printed directory:
 
 ```bash
 node "<state-directory>/launcher.mjs" doctor
@@ -101,7 +107,7 @@ node "<state-directory>/launcher.mjs" update --version 1.7.2
 node "<state-directory>/launcher.mjs" update --rollback
 ```
 
-Stable follows npm `latest`; preview follows npm `next`. An exact version pins the installation until you explicitly select another version or channel. Updates install and validate a separate package before changing the active installation. Rollback restores the previous managed installation. Updates and rollback preserve whether the daemon was running. Restart AI clients after update/rollback. Reload unpacked extensions using the same stable `extensions` folder; browser-store versions, when published, will update separately. Compatibility is determined by the OpenWeb protocol version, not exact application-version equality.
+The update command currently follows npm `latest` for stable and npm `next` for preview. GitHub-only prereleases are not published to either npm tag; rerun the bootstrap installer to install the newest GitHub preview. An exact version pins the installation until you explicitly select another version or channel. Updates install and validate a separate package before changing the active installation. Rollback restores the previous managed installation. Updates and rollback preserve whether the daemon was running. Restart AI clients after update/rollback. Reload unpacked extensions using the same stable `extensions` folder; browser-store versions, when published, will update separately. Compatibility is determined by the OpenWeb protocol version, not exact application-version equality.
 
 A source checkout is not modified by `update`: use Git under your control, run `npm ci`, then run `node cli.js setup --reinstall` to install the changed checkout. A direct Homebrew installation uses `brew update`, `brew upgrade openweb` and, if running its service, `brew services restart openweb`. The first setup from a checkout or Homebrew creates a separate managed installation; use its printed launcher to update that copy.
 

@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "openweb",
   "display_name": "OpenWeb",
-  "version": "1.8.0-beta.1",
+  "version": "1.8.0-beta.2",
   "description": "Control your browser from an AI assistant through a local OpenWeb extension and daemon.",
   "author": {
     "name": "QWKiks",

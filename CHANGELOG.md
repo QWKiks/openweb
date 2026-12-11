@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.8.0-beta.2] - 2026-12-12
+
+### Added
+- Bootstrap installers for macOS/Linux and Windows that work without preinstalled Node.js/npm and verify both the private Node 24 runtime and GitHub release tarball before use.
+- Cross-platform CI smoke installs from a GitHub prerelease with Node.js/npm removed from PATH.
+
+### Changed
+- Quick start now installs directly from GitHub and documents the manual Chrome/Edge extension load flow; `npm ci` is reserved for source development.
+- Re-running the bootstrap explicitly installs the downloaded release even when an older managed OpenWeb version is already active.
+
 ## [1.8.0-beta.1] - 2026-12-11
 
 ### Added

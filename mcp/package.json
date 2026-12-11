@@ -1,6 +1,6 @@
 {
   "name": "openweb",
-  "version": "1.8.0-beta.1",
+  "version": "1.8.0-beta.2",
   "description": "Browser automation server for AI agents",
   "type": "module"
 }

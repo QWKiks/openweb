@@ -6,28 +6,36 @@
 
 ## 快速开始
 
-需要 **Node.js 22.13+ 和 npm**，以及浏览器扩展。同一安装流程面向 macOS、Windows 和 Linux；CI 已配置这三个系统与 Node 22/24 的测试矩阵。Safari 不受支持。
+无需预先安装 Node.js 或 npm。安装程序支持 macOS、Windows 和 Linux（glibc，x64/arm64）：如果已有 Node.js 22.13+ 和 npm，则复用；否则会在用户目录安装独立的 Node.js 24。它会下载所选 GitHub 发行版，并在离线安装前验证 SHA-256。首次安装需要网络。Safari 不受支持。
 
-**发布状态：** 当前代码准备以 npm 包 `openweb` 分发。使用下面的 npm 命令前，维护者必须确认包名所有权并发布此实现。当前尚未提供浏览器商店链接。发布前请使用源码；同名 npm 包不一定属于本项目。
+安装当前 preview 版本：
 
-在源码仓库内运行：
+**macOS / Linux**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.2/scripts/bootstrap-install.sh -o /tmp/openweb-bootstrap-install.sh
+bash /tmp/openweb-bootstrap-install.sh --channel preview --agents codex,claude
+```
+
+**Windows PowerShell**
+
+```powershell
+$installer = Join-Path $env:TEMP "openweb-bootstrap-install.ps1"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.2/scripts/bootstrap-install.ps1" -OutFile $installer
+powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Channel preview -Agents "codex,claude"
+```
+
+在 macOS/Linux 使用 `--channel stable`，或在 Windows 使用 `-Channel stable`，即可选择最新稳定 GitHub 发行版。Preview 安装程序会选择最新 prerelease。使用 `--all` / `-All` 可配置所有支持的 AI 客户端，也可以调整 `--agents` / `-Agents` 的客户端列表。
+
+目前 prerelease 发布在 GitHub，尚未发布到 npm。用户无需运行 `npm ci`，也无需手动下载或解压 `.tgz`；`npm ci` 仅用于从源码仓库安装：
 
 ```bash
 npm ci
 node cli.js setup --agents codex,claude
 ```
 
-官方 npm 包发布后：
-
-```bash
-npx -y openweb@latest setup
-```
-
-预览版本发布后：
-
-```bash
-npx -y openweb@next setup --channel preview
-```
+GitHub-only prerelease 不会出现在基于 npm 的 `update --check` 中。再次运行 bootstrap 安装程序即可获取最新 GitHub preview。npm `latest` / `next` 更新将在 npm 发布配置完成后提供。
 
 交互式 `setup` 会列出已检测到的 AI 客户端，供您选择。使用 `--agents codex,claude` 可明确指定；`--all` 为所有受支持客户端写入配置。`--channel stable|preview` 选择**今后的更新通道**，并使用调用 setup 的包，不会解析或下载另一个发行版本。普通的重复 setup 会复用活动托管安装并保留精确版本固定。使用 `setup --reinstall` 可明确重新安装当前调用的包，例如源码变更后。
 
@@ -37,7 +45,7 @@ npx -y openweb@next setup --channel preview
 node cli.js setup --agents codex,claude --no-start --wait 0
 ```
 
-Setup 会输出持久 CLI 的完整命令。后续操作请使用该命令；以下示例中的 `<state-directory>` 应替换为输出的目录：
+Setup 会输出持久 CLI 的完整命令以及 Node.js 可执行文件路径。请复制该命令用于后续操作。以下示例用 `node` 作为简写；如果安装程序添加了独立运行时，请将 `node` 替换为 setup 输出中的可执行文件路径，并将 `<state-directory>` 替换为输出目录：
 
 ```bash
 node "<state-directory>/launcher.mjs" doctor
@@ -82,7 +90,7 @@ node "<state-directory>/launcher.mjs" update --version 1.7.2
 node "<state-directory>/launcher.mjs" update --rollback
 ```
 
-Stable 使用 npm `latest` 标签，preview 使用 `next`。指定精确版本后会固定该版本，直到明确选择另一个版本或通道。更新先安装并验证独立包，再切换活动安装；rollback 恢复之前的托管安装。更新和回滚会保留守护进程原先是否运行的状态。更新/回滚后请重启 AI 客户端，并从同一个稳定 `extensions` 目录重新载入解压的扩展。未来发布到商店的扩展将单独更新。兼容性由 OpenWeb 协议版本决定，而非应用版本必须完全相同。
+当前更新命令使用 npm `latest`（stable）和 `next`（preview）。GitHub-only prerelease 不会发布到这些 npm 标签；再次运行 bootstrap 安装程序以获取最新 GitHub preview。指定精确版本后会固定该版本，直到明确选择另一个版本或通道。更新先安装并验证独立包，再切换活动安装；rollback 恢复之前的托管安装。更新和回滚会保留守护进程原先是否运行的状态。更新/回滚后请重启 AI 客户端，并从同一个稳定 `extensions` 目录重新载入解压的扩展。未来发布到商店的扩展将单独更新。兼容性由 OpenWeb 协议版本决定，而非应用版本必须完全相同。
 
 `update` 不会修改 Git 源码目录。请自行更新源码，运行 `npm ci`，再执行 `node cli.js setup --reinstall` 以安装变更后的源码。直接通过 Homebrew 安装的副本使用 `brew update`、`brew upgrade openweb`，以及在使用服务时的 `brew services restart openweb`。首次从源码或 Homebrew 运行 setup 会创建单独的托管安装；请使用其输出的 launcher 更新该副本。
 
