@@ -80,10 +80,9 @@
 
 ## Verification record
 
-- `version:check` passed for 1.7.2; release artifacts regenerated for Chrome, Edge, Firefox, npm, MCPB, registry metadata, checksums and Homebrew.
-- The release tarball passed offline install/setup/MCP smoke on macOS/arm64. The npm publication dry-run passed against the exact tarball with `--offline`; nothing was published.
-- The full 382-test suite passed on local Node 26 during CI preflight. Earlier Node 22.23.5/24.23.0 runs passed all 381 tests then present. Reruns in this restricted sandbox now report 375 passing and 7 cancelled because loopback socket connections fail with `EPERM`; the added dependency regression test passes.
-- Express is pinned by the lockfile at 4.22.3 and qs at 6.16.2. The production audit after that fix reported zero vulnerabilities; a fresh audit attempt here could not reach npm because registry DNS is blocked.
-- Authenticated daemon/browser simulation, stop/restart behavior, transactional restoration and concurrent-install rejection are covered by tests. Chrome for Testing is not installed locally, so the real extension startup smoke is configured for Windows/Linux CI but has not run here.
-- The Windows/Linux GitHub matrix is configured but has not run because this environment has no GitHub write/push access. The GitHub integration rejected repository writes with HTTP 403; the separate Git network escalation was rejected by the automatic approval reviewer after its usage limit was reached.
-- A fresh Chrome device can use the manually loaded unpacked extension from the persistent setup folder. Chrome Web Store publication and one-click installation are not available yet. MCPB host install, signed Firefox XPI, store review, npm/Registry publication and OIDC account setup remain external release steps documented in docs/releasing.md.
+- `version:check` passed for 1.7.2. Release artifacts were generated for Chrome, Edge, Firefox, npm, MCPB, registry metadata, checksums and Homebrew; the Homebrew SHA matches the npm tarball.
+- Final GitHub Actions run 48864900187 passed release-artifact build, production audit and all six Node 22/24 × Windows/macOS/Linux jobs. Every matrix job passed unit tests, browser archive builds, the same npm tarball smoke and `npm publish --dry-run --offline`; no package was published.
+- The production audit passed at the moderate threshold after updating Express to 4.22.3 and qs to 6.16.2.
+- The fresh-profile Chrome smoke passed on Windows and Linux with Node 24. It installed the exact release tarball, ran persistent setup, loaded the actual unpacked extension, verified its automatic daemon connection, then exercised authenticated `list_tabs`, MCP navigation/text extraction and `doctor`.
+- Local reruns in this restricted sandbox cancel seven loopback-dependent tests with `EPERM`; GitHub Actions completed the full test suite on all six OS/Node combinations.
+- Chrome's manual “Load unpacked” step is documented but not clicked in CI. A fresh device can install from the stable folder printed by `openweb setup`; Chrome Web Store publication and one-click installation are not available yet. MCPB host install, signed Firefox XPI, store review, npm/Registry publication and OIDC account setup remain external release steps documented in docs/releasing.md.
