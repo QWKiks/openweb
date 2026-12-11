@@ -99,6 +99,8 @@ export async function smokeChrome(tarball = getReleaseArtifact()) {
     const { default: puppeteer } = await import("puppeteer");
     browser = await puppeteer.launch({
       headless: true, pipe: true, enableExtensions: [extension], userDataDir: join(scratch, "chrome-profile"), env,
+      args: process.platform === "linux" ? ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage"] : [],
+      dumpio: process.env.CI === "true",
       timeout: 30000,
     });
     const worker = await browser.waitForTarget((target) => target.type() === "service_worker" && /^chrome-extension:\/\//.test(target.url()) && target.url().endsWith("/background.js"), { timeout: 20000 });
