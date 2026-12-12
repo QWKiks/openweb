@@ -2,7 +2,27 @@
 
 **[English](README.md)** · **[Русский](README.ru.md)** · **[简体中文](README.zh.md)**
 
-Open-source browser automation for AI agents. Control Chrome, Firefox, and Edge from Claude Code, Cursor, Windsurf, OpenCode, or any MCP-compatible tool.
+MCP server and browser extension for AI agents. Control Chrome, Firefox, and Edge from Claude Code, Cursor, Windsurf, OpenCode, Codex, or any MCP-compatible tool through CDP.
+
+[![GitHub release](https://img.shields.io/github/v/release/QWKiks/openweb?include_prereleases=true&label=GitHub%20release)](https://github.com/QWKiks/openweb/releases)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.13.0-339933?logo=node.js&logoColor=white)](https://github.com/QWKiks/openweb/blob/v1.8.0-beta.2/package.json)
+[![License](https://img.shields.io/github/license/QWKiks/openweb)](LICENSE)
+[![GitHub stars](https://img.shields.io/github/stars/QWKiks/openweb)](https://github.com/QWKiks/openweb/stargazers)
+
+OpenWeb connects MCP clients to browser tabs through a local daemon and a browser extension for Chrome, Firefox, and Edge.
+
+## OpenWeb vs Playwright MCP
+
+Both projects let MCP clients automate browsers. OpenWeb fits extension based workflows across Chrome, Firefox, and Edge; Playwright MCP fits workflows built around Playwright's browser automation stack.
+
+| Workflow | OpenWeb | Playwright MCP |
+| --- | --- | --- |
+| Browser connection | OpenWeb extension connects supported browsers to a local daemon | Launches a Playwright browser; extension mode can attach to existing Chrome or Edge tabs |
+| Firefox | Supported through the OpenWeb Firefox extension | Supported through Playwright's Firefox browser |
+| Agent interface | MCP server with browser, page, network, and utility tools | MCP server with Playwright browser tools |
+| Good fit when | You want the OpenWeb extension workflow, including Firefox tabs | You want Playwright's browser APIs and browser automation stack |
+
+See [Playwright MCP's browser connection modes](https://playwright.dev/mcp/configuration/browser-extension) for its current extension and CDP options.
 
 ## Architecture
 
