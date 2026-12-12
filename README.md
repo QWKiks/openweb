@@ -4,7 +4,7 @@
 
 MCP server and browser extension for AI agents. Control Chrome, Firefox, and Edge from Claude Code, Cursor, Windsurf, OpenCode, Codex, or any MCP-compatible tool through CDP.
 
-[![GitHub release](https://img.shields.io/github/v/release/QWKiks/openweb?include_prereleases=true&label=GitHub%20release)](https://github.com/QWKiks/openweb/releases)
+[![GitHub tag](https://img.shields.io/github/v/tag/QWKiks/openweb?label=latest%20tag)](https://github.com/QWKiks/openweb/releases)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.13.0-339933?logo=node.js&logoColor=white)](https://github.com/QWKiks/openweb/blob/v1.8.0-beta.2/package.json)
 [![License](https://img.shields.io/github/license/QWKiks/openweb)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/QWKiks/openweb)](https://github.com/QWKiks/openweb/stargazers)
