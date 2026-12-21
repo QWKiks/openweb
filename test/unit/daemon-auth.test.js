@@ -2,7 +2,7 @@ import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import WebSocket from "ws";
@@ -14,6 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 describe("Daemon — roles and auth", () => {
   let daemon;
+  let logs = "";
   const sockets = [];
 
   async function connect(options) {
@@ -31,9 +32,10 @@ describe("Daemon — roles and auth", () => {
   before(async () => {
     const script = fileURLToPath(new URL("../../src/daemon.js", import.meta.url));
     daemon = spawn(process.execPath, [script], {
-      env: { ...process.env, OPENWEB_PORT: String(PORT), OPENWEB_TOKEN: "secret", OPENWEB_HOME: HOME, OPENWEB_EXTENSION_IDS: "", RECORDING: "" },
-      stdio: "ignore",
+      env: { ...process.env, OPENWEB_PORT: String(PORT), OPENWEB_TOKEN: "secret", OPENWEB_HOME: HOME, OPENWEB_EXTENSION_IDS: "", RECORDING: "1", RECORD_DIR: HOME },
+      stdio: ["ignore", "pipe", "pipe"],
     });
+    for (const stream of [daemon.stdout, daemon.stderr]) stream.on("data", chunk => { logs += chunk; });
     const until = Date.now() + 8000;
     while (true) {
       try {
@@ -78,5 +80,39 @@ describe("Daemon — roles and auth", () => {
     assert.equal(got(controller, "tool_result").length, 0);
     await send(ext, { type: "tool_result", responseToRequestId: "2", payload: { data: "real" } });
     assert.equal(got(controller, "tool_result")[0].payload.data, "real");
+  });
+
+  it("only relays normal tab invalidations and keeps private data out of logs and recordings", async () => {
+    const controller = await connect();
+    await send(controller, { type: "register", token: "secret" });
+    const marker = "https://private-marker.test/";
+    for (const [id, allowRecording] of [["legacy", undefined], ["private", false], ["normal", true]]) {
+      const ext = await connect({ origin: "moz-extension://privacy-test" });
+      await send(ext, { type: "hello", payload: { browserId: id, allowRecording } });
+      assert.equal(got(ext, "hello_ack").length, 1);
+      if (id === "legacy") {
+        await send(ext, { type: "page_changed", url: marker, title: marker });
+        await send(ext, { type: "invalid", url: marker });
+        ext.send("invalid JSON " + marker);
+        await send(controller, { type: "page_changed" });
+        assert.deepEqual(got(controller, "page_changed"), []);
+        await send(ext, { type: "page_changed" });
+        assert.deepEqual(got(controller, "page_changed"), [{ type: "page_changed" }]);
+      }
+      const value = allowRecording ? "ordinary-marker" : marker;
+      const args = { _browserId: id, url: value };
+      await send(controller, { type: "tool_call", requestId: id, payload: { name: "navigate", args } });
+      assert.equal(got(ext, "tool_call").length, 1);
+      const payload = id === "legacy" ? { error: value } : { data: { url: value } };
+      await send(ext, { type: "tool_result", responseToRequestId: id, payload });
+      const response = got(controller, "tool_result").at(-1);
+      assert.deepEqual(response.payload, payload);
+      assert.equal(response.allowRecording, allowRecording === true);
+    }
+    const recording = readdirSync(HOME).find(n => n.endsWith(".jsonl"));
+    const text = readFileSync(join(HOME, recording), "utf8");
+    assert.match(text, /ordinary-marker/);
+    assert.doesNotMatch(text, /private-marker/);
+    assert.doesNotMatch(logs, /private-marker/);
   });
 });

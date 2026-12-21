@@ -1,3 +1,4 @@
+import { DEFAULT_WS_URL, websocketURL } from "../lib/endpoint.js";
 import { readToken } from "../src/auth.js";
 import { WebSocket } from "ws";
 
@@ -11,7 +12,7 @@ const provider = getArg("provider") || "local";
 const user = getArg("user") || process.env.BROWSERSTACK_USER || process.env.SAUCE_USERNAME || "";
 const key = getArg("key") || process.env.BROWSERSTACK_KEY || process.env.SAUCE_ACCESS_KEY || "";
 const url = getArg("url") || "https://example.com";
-const daemonUrl = getArg("daemon") || "ws://127.0.0.1:10086/ws";
+const daemonUrl = websocketURL(getArg("daemon") || DEFAULT_WS_URL);
 
 const PROVIDERS = {
   browserstack: {

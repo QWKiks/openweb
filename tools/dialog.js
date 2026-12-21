@@ -1,3 +1,4 @@
+import { getDebugger } from "../lib/firefox-debugger.js";
 import { attach, sendCommand } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
 import { getDialog, clearDialog, setAutoDialog } from "../lib/dialogs.js";
@@ -24,7 +25,7 @@ export class DialogTool {
       case "auto": {
         const accept = args.accept ?? true;
         setAutoDialog(tab.id, args.disable ? null : { accept, promptText: args.promptText || "" });
-        if (chrome.debugger.isEmulated) {
+        if (getDebugger().isEmulated) {
           await sendCommand("OpenWeb.autoDialog", { enabled: !args.disable, accept, promptText: args.promptText || "" });
         }
         return args.disable ? { success: true, autoHandle: false } : { success: true, autoHandle: true, accept };

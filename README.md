@@ -27,7 +27,7 @@ For the current preview release, run one of these:
 **macOS / Linux**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.2/scripts/bootstrap-install.sh -o /tmp/openweb-bootstrap-install.sh
+curl -fsSL https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.3/scripts/bootstrap-install.sh -o /tmp/openweb-bootstrap-install.sh
 bash /tmp/openweb-bootstrap-install.sh --channel preview --agents codex,claude
 ```
 
@@ -36,7 +36,7 @@ bash /tmp/openweb-bootstrap-install.sh --channel preview --agents codex,claude
 ```powershell
 $installer = Join-Path $env:TEMP "openweb-bootstrap-install.ps1"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.2/scripts/bootstrap-install.ps1" -OutFile $installer
+Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.3/scripts/bootstrap-install.ps1" -OutFile $installer
 powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Channel preview -Agents "codex,claude"
 ```
 
@@ -72,7 +72,9 @@ Running setup through npx does not add a global `openweb` executable to your PAT
 For Chrome and Edge, use the stable `extensions` directory printed by setup or extract the matching release ZIP. Keep the folder in place across updates to preserve the extension ID.
 
 - **Chrome / Edge and compatible Chromium browsers:** open `chrome://extensions` or `edge://extensions`, enable Developer mode, select **Load unpacked**, and choose the corresponding `extensions/chrome` or `extensions/edge` folder.
-- **Firefox Desktop 140+** — [Download the Mozilla-signed XPI for OpenWeb 1.8.0-beta.2](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.2/openweb-1.8.0-beta.2-firefox.xpi). In Firefox, open `about:addons`, click the gear icon, choose **Install Add-on From File…** and select the XPI. Confirm installation. The extension stays installed after Firefox restarts.
+- **Firefox Desktop 140+** — [Download the Mozilla-signed XPI for OpenWeb 1.8.0-beta.3](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.3/openweb-1.8.0-beta.3-firefox.xpi). In Firefox, open `about:addons`, click the gear icon, choose **Install Add-on From File…** and select the XPI. Confirm installation. The extension stays installed after Firefox restarts.
+
+Update the extension, MCP server and daemon together. Remote endpoints require `wss://`. Review the [privacy and migration notes](docs/firefox.md) before restoring saved state.
 
 The extension automatically connects to `ws://127.0.0.1:10086/ws`; there is no main Connect button. Open its popup to check readiness. If you used `--no-start`, run the printed CLI with `daemon start` and wait for the connection. Restart your AI client. First request: “Open https://example.com and read its title.” MCP also starts a missing local daemon on the first browser operation, so a separate OS service is optional. Set `OPENWEB_AUTOSTART=0` to disable this behavior.
 
@@ -237,7 +239,7 @@ OPENWEB_HOME=/path/to/state    # Override state, tokens, managed releases and ex
 OPENWEB_AUTOSTART=0            # Disable lazy local daemon startup
 OPENWEB_NO_UPDATE_CHECK=1      # Disable background npm update notifications
 OPENWEB_EXTENSION_IDS=id1,id2  # Allowed extension IDs (default: first one to connect)
-OPENWEB_WS_URL=ws://...        # Custom daemon URL
+OPENWEB_WS_URL=wss://...       # Custom remote daemon URL
 OPENWEB_DEBUG=1                # Enable debug logging
 LOG_FORMAT=json                # JSON logging
 ```

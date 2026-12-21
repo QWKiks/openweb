@@ -1,3 +1,5 @@
+import { getDebugger } from "../lib/firefox-debugger.js";
+import { assertMockHeader } from "../lib/response-headers.js";
 import { attach, sendCommand, getActiveTabId } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
 
@@ -42,7 +44,7 @@ function ensureListener() {
   if (listenerAdded) return;
   listenerAdded = true;
 
-  chrome.debugger.onEvent.addListener((source, method, params) => {
+  getDebugger().onEvent.addListener((source, method, params) => {
     const tabId = source.tabId;
     if (!tabId) return;
 
@@ -333,6 +335,9 @@ export class NetworkTool {
         }
 
         const rules = interceptRules.get(tabId) || [];
+        for (const [name, value] of Object.entries(args.mockHeaders ?? {})) {
+          assertMockHeader(name, value);
+        }
         const id = `rule_${++ruleCounter}`;
         const rule = {
           id,
@@ -526,7 +531,7 @@ export class NetworkTool {
           };
         })()`,
         returnByValue: true,
-        ...(chrome.debugger.isEmulated ? { pageWorld: true } : {}),
+        ...(getDebugger().isEmulated ? { pageWorld: true } : {}),
         awaitPromise: false,
       });
 
@@ -544,7 +549,7 @@ export class NetworkTool {
           };
         })()`,
         returnByValue: true,
-        ...(chrome.debugger.isEmulated ? { pageWorld: true } : {}),
+        ...(getDebugger().isEmulated ? { pageWorld: true } : {}),
         awaitPromise: false,
       });
 
@@ -556,7 +561,7 @@ export class NetworkTool {
       const result = await sendCommand("Runtime.evaluate", {
         expression: `(() => { window.__wsMessages = []; return { status: "cleared" }; })()`,
         returnByValue: true,
-        ...(chrome.debugger.isEmulated ? { pageWorld: true } : {}),
+        ...(getDebugger().isEmulated ? { pageWorld: true } : {}),
         awaitPromise: false,
       });
 
@@ -591,17 +596,17 @@ export class NetworkTool {
         chain.push({ url: params.response.url, status: params.response.status });
       }
     };
-    chrome.debugger.onEvent.addListener(listener);
+    getDebugger().onEvent.addListener(listener);
     try {
       await sendCommand("Runtime.evaluate", {
         expression: `fetch(${JSON.stringify(target)}, { mode: 'no-cors', cache: 'no-store' }).then(() => 1, () => 0)`,
         awaitPromise: true,
         // in Firefox only the page's own requests are attributed to the tab
-        ...(chrome.debugger.isEmulated ? { pageWorld: true } : {}),
+        ...(getDebugger().isEmulated ? { pageWorld: true } : {}),
       });
       await new Promise((r) => setTimeout(r, 200));
     } finally {
-      chrome.debugger.onEvent.removeListener(listener);
+      getDebugger().onEvent.removeListener(listener);
     }
     if (!chain.length) throw new Error(`network(cmd: 'redirect_chain'): ${target} could not be requested`);
     return { redirects: chain.length - 1, chain };

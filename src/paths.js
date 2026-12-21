@@ -1,3 +1,4 @@
+import { websocketURL } from "../lib/endpoint.js";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -28,5 +29,5 @@ export function writeState(name, value) {
 }
 
 export function daemonURL() {
-  return process.env.OPENWEB_WS_URL || `ws://127.0.0.1:${process.env.OPENWEB_PORT || "10086"}/ws`;
+  return websocketURL(process.env.OPENWEB_WS_URL || `ws://127.0.0.1:${process.env.OPENWEB_PORT || "10086"}/ws`);
 }

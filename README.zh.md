@@ -13,7 +13,7 @@
 **macOS / Linux**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.2/scripts/bootstrap-install.sh -o /tmp/openweb-bootstrap-install.sh
+curl -fsSL https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.3/scripts/bootstrap-install.sh -o /tmp/openweb-bootstrap-install.sh
 bash /tmp/openweb-bootstrap-install.sh --channel preview --agents codex,claude
 ```
 
@@ -22,7 +22,7 @@ bash /tmp/openweb-bootstrap-install.sh --channel preview --agents codex,claude
 ```powershell
 $installer = Join-Path $env:TEMP "openweb-bootstrap-install.ps1"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.2/scripts/bootstrap-install.ps1" -OutFile $installer
+Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.3/scripts/bootstrap-install.ps1" -OutFile $installer
 powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Channel preview -Agents "codex,claude"
 ```
 
@@ -58,7 +58,9 @@ node "<state-directory>/launcher.mjs" doctor
 对于 Chrome 和 Edge，请使用 setup 输出的 `extensions` 目录，或解压对应浏览器的 ZIP 文件。更新时保持目录路径不变，以保留扩展 ID。
 
 - **Chrome / Edge 及兼容的 Chromium 浏览器：** 打开 `chrome://extensions` 或 `edge://extensions`，启用开发者模式，选择“加载已解压的扩展程序”，并选择对应的 `extensions/chrome` 或 `extensions/edge`。
-- **Firefox 桌面版 140 及以上版本** — [下载经 Mozilla 签名的 OpenWeb 1.8.0-beta.2 XPI 文件](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.2/openweb-1.8.0-beta.2-firefox.xpi)。在 Firefox 中打开 `about:addons`，点击齿轮图标，选择“从文件安装附加组件…”，选中 XPI 文件并确认安装。重启 Firefox 后扩展仍会保留。
+- **Firefox 桌面版 140 及以上版本** — [下载经 Mozilla 签名的 OpenWeb 1.8.0-beta.3 XPI 文件](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.3/openweb-1.8.0-beta.3-firefox.xpi)。在 Firefox 中打开 `about:addons`，点击齿轮图标，选择“从文件安装附加组件…”，选中 XPI 文件并确认安装。重启 Firefox 后扩展仍会保留。
+
+请同时更新扩展、MCP 服务和守护进程。远程连接必须使用 `wss://`。恢复数据前请阅读[隐私与升级说明](docs/firefox.md)。
 
 扩展会自动连接到 `ws://127.0.0.1:10086/ws`，主界面没有“连接”按钮。打开扩展弹窗检查就绪状态。如果使用了 `--no-start`，请在输出的 CLI 命令后加上 `daemon start`，等待连接后重启 AI 客户端。第一个请求可以是：“打开 https://example.com 并读取页面标题。”
 

@@ -1,8 +1,16 @@
-import { attach, sendCommand, setActiveTabId } from "../lib/cdp.js";
+import { attach, sendCommand, sendTabCommand, setActiveTabId } from "../lib/cdp.js";
 import { getActiveTab, setLastReferencedTab } from "../lib/tab-manager.js";
 
 const TABS_STORAGE_KEY = "openweb_session";
 const AUTH_STORAGE_KEY = "openweb_auth_session";
+
+// Older snapshots have no privacy information. Never guess based on a reused
+// tab id, or silently delete a user's existing snapshot.
+function requireNormalSnapshot(snapshot) {
+  if (snapshot?.incognito !== false) {
+    throw new Error("Cannot restore a private or unmarked session. Clear it or save a new session from a normal window.");
+  }
+}
 
 const countSession = (s) => ({
   cookies: s.cookies?.length || 0,
@@ -65,10 +73,12 @@ export class StateTool {
   }
 
   async saveTabs() {
-    const tabs = await chrome.tabs.query({});
+    const tabs = (await chrome.tabs.query({})).filter(t => t.incognito === false);
+    if (!tabs.length) throw new Error("No normal tabs to save. Existing session unchanged.");
     const sessionData = {
       savedAt: new Date().toISOString(),
       tabs: tabs.map((t) => ({
+        incognito: false,
         id: t.id,
         url: t.url,
         title: t.title,
@@ -95,6 +105,9 @@ export class StateTool {
     if (!sessionData || !sessionData.tabs) {
       return { success: false, message: "no saved session found" };
     }
+
+    // Validate the entire snapshot before opening the first tab.
+    for (const tab of sessionData.tabs) requireNormalSnapshot(tab);
 
     let restoredCount = 0;
     let activeTabId = null;
@@ -340,16 +353,13 @@ export class StateTool {
   }
 
   async saveAll(tab, args = {}) {
-    await attach(tab.id);
-    await sendCommand("Network.enable");
-
-    
-
-    const { cookies } = await sendCommand("Network.getCookies", { urls: [tab.url] });
-
-    
-
-    const storageResult = await sendCommand("Runtime.evaluate", {
+    const current = await chrome.tabs.get(tab.id);
+    if (current.incognito !== false) {
+      throw new Error("Cannot save site state from a private tab or a tab with unknown privacy.");
+    }
+    await attach(current.id);
+    const { cookies } = await sendTabCommand(current.id, "Network.getCookies", { urls: [current.url] });
+    const storageResult = await sendTabCommand(current.id, "Runtime.evaluate", {
       expression: `(() => {
         const read = (s) => Object.fromEntries(Array.from({ length: s.length }, (_, i) => [s.key(i), s.getItem(s.key(i))]));
         return { localStorage: read(localStorage), sessionStorage: read(sessionStorage) };
@@ -372,11 +382,11 @@ export class StateTool {
 
     
 
-    await chrome.storage.local.set({ [AUTH_STORAGE_KEY]: sessionData });
+    await chrome.storage.local.set({ [AUTH_STORAGE_KEY]: { ...sessionData, incognito: false } });
 
     return {
       success: true,
-      url: tab.url,
+      url: current.url,
       ...countSession(sessionData),
       ...(args.includeData ? { session: sessionData } : {}),
     };
@@ -390,6 +400,7 @@ export class StateTool {
     if (!activeSession) {
       const data = await chrome.storage.local.get(AUTH_STORAGE_KEY);
       activeSession = data[AUTH_STORAGE_KEY];
+      if (activeSession) requireNormalSnapshot(activeSession);
     }
 
     if (!activeSession) {
@@ -403,7 +414,6 @@ export class StateTool {
     
 
     if (Array.isArray(cookies) && cookies.length > 0) {
-      await sendCommand("Network.enable");
       for (const cookie of cookies) {
         const params = {
           name: cookie.name,
@@ -417,7 +427,7 @@ export class StateTool {
         if (cookie.expires && cookie.expires > 0) {
           params.expires = cookie.expires;
         }
-        await sendCommand("Network.setCookie", params);
+        await sendTabCommand(tab.id, "Network.setCookie", params);
       }
     }
 
@@ -427,7 +437,7 @@ export class StateTool {
       const escapedLocal = JSON.stringify(localData || {});
       const escapedSession = JSON.stringify(sessionDataStore || {});
 
-      const storageResult = await sendCommand("Runtime.evaluate", {
+      const storageResult = await sendTabCommand(tab.id, "Runtime.evaluate", {
         expression: `(() => {
           try {
             const local = ${escapedLocal};
@@ -463,7 +473,7 @@ export class StateTool {
     
 
     if (args?.reload !== false) {
-      await sendCommand("Page.reload", { ignoreCache: true });
+      await sendTabCommand(tab.id, "Page.reload", { ignoreCache: true });
     }
 
     return {

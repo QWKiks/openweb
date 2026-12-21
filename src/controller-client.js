@@ -1,3 +1,4 @@
+import { websocketURL } from "../lib/endpoint.js";
 import WebSocket from "ws";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readToken } from "./auth.js";
@@ -7,7 +8,7 @@ import { PROTOCOL_VERSION, protocolError } from "../lib/protocol.js";
 
 export function connectController({ url = daemonURL(), timeout = 3000, token = readToken() } = {}) {
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(url, { handshakeTimeout: timeout });
+    const ws = new WebSocket(websocketURL(url), { handshakeTimeout: timeout });
     const pending = new Map();
     let registered = false;
     const fail = (error) => {

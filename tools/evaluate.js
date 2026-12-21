@@ -1,3 +1,4 @@
+import { getDebugger } from "../lib/firefox-debugger.js";
 import { attach, sendCommand } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
 import { invalidateSnapshotCache } from "./snapshot.js";
@@ -19,7 +20,7 @@ export class EvaluateTool {
       returnByValue: true,
       awaitPromise: true,
       // Firefox runs the other tools\u2019 code apart from the page; the user\u2019s code needs the page globals
-      ...(chrome.debugger.isEmulated ? { pageWorld: true } : {}),
+      ...(getDebugger().isEmulated ? { pageWorld: true } : {}),
     });
 
     if (result.exceptionDetails) {

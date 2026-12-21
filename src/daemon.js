@@ -43,7 +43,7 @@ cleanupIntervals.push(setInterval(() => {
 }, 10000));
 
 function safeSend(ws, data) {
-  try { if (ws.readyState === ws.OPEN) ws.send(data); } catch {}
+  try { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(data)); } catch {}
 }
 
 function checkRateLimit(ip) {
@@ -78,6 +78,8 @@ const extensions = new Set();
                                                      
 const controllers = new Set();
 const extensionMetadata = new WeakMap();
+// Old extensions cannot attest that private browsing is inaccessible.
+const recordableExtensions = new WeakSet();
 const daemonMetadata = () => ({
   version: VERSION, protocolVersion: PROTOCOL_VERSION, pid: process.pid, capabilities: { shutdown: true },
   browsers: [...extensions].map((extension) => extensionMetadata.get(extension)),
@@ -122,7 +124,11 @@ cleanupIntervals.push(setInterval(() => {
       
 
       for (const [rid, ext] of requestToExtension) {
-        if (ext === ws) requestToExtension.delete(rid);
+        if (ext === ws) {
+          requestToExtension.delete(rid);
+          requestToController.delete(rid);
+          requestToName.delete(rid);
+        }
       }
       try { ws.close(4002, "Stale — no heartbeat"); } catch {}
     }
@@ -170,17 +176,17 @@ wss.on("connection", (ws, req) => {
       rawText = raw.toString();
       msg = JSON.parse(rawText);
     } catch {
-      log.warn("invalid JSON received", { raw: log.truncate(raw.toString()) });
+      log.warn("invalid JSON received");
       return;
     }
 
     if (!validateIncomingMessage(msg)) {
-      log.warn("incoming message validation failed", { msg: log.truncate(rawText) });
+      log.warn("incoming message validation failed");
       return;
     }
 
     // A connection keeps the role it first took; only that role may send its messages.
-    const requiredRole = { tool_call: "controller", shutdown: "controller", tool_result: "extension", heartbeat: "extension" }[msg.type];
+    const requiredRole = { tool_call: "controller", shutdown: "controller", tool_result: "extension", heartbeat: "extension", page_changed: "extension" }[msg.type];
     const roleChange = (msg.type === "hello" && role === "controller") || (msg.type === "register" && role === "extension");
     if ((requiredRole && role !== requiredRole) || roleChange) {
       log.warn("message rejected — wrong role", { type: msg.type, role: role || "none" });
@@ -209,6 +215,8 @@ wss.on("connection", (ws, req) => {
           ws.close(4003, "Unknown extension");
           return;
         }
+        if (role === null && msg.payload?.allowRecording === true) recordableExtensions.add(ws);
+        if (msg.payload?.allowRecording !== true) recordableExtensions.delete(ws);
         role = "extension";
         extensions.add(ws);
         extBrowserId.set(ws, msg.payload?.browserId || "default");
@@ -236,8 +244,6 @@ wss.on("connection", (ws, req) => {
           ws.close(4003, "Origin not allowed");
           return;
         }
-
-        
 
         if (msg.timestamp) {
           const now = Date.now();
@@ -310,6 +316,14 @@ wss.on("connection", (ws, req) => {
       case "pong":
         break;
 
+      case "page_changed":
+        // Legacy events can include a private URL/title. Only relay the
+        // metadata-free invalidation emitted for normal tabs by new versions.
+        if (Object.keys(msg).length === 1) {
+          for (const ctrl of controllers) safeSend(ctrl, { type: "page_changed" });
+        }
+        break;
+
       case "shutdown":
         ws.send(JSON.stringify({ type: "shutdown_ack", responseToRequestId: msg.requestId }));
         setTimeout(() => gracefulShutdown("controller request"), 25);
@@ -359,8 +373,10 @@ wss.on("connection", (ws, req) => {
           
 
           targetExt.send(rawText);
-          recordToolCall(msg);
-          requestToName.set(rid, msg.payload?.name || "unknown");
+          if (isRecording() && recordableExtensions.has(targetExt)) {
+            recordToolCall(msg);
+            requestToName.set(rid, msg.payload.name);
+          }
           log.info("forwarding tool call to extension", { name: msg.payload?.name, requestId: rid });
 
           
@@ -375,6 +391,7 @@ wss.on("connection", (ws, req) => {
             if (requestToExtension.has(rid) && requestToExtension.get(rid) === targetExt) {
               requestToExtension.delete(rid);
               requestToController.delete(rid);
+              requestToName.delete(rid);
               const count = (extActiveRequests.get(targetExt) || 0) - 1;
               extActiveRequests.set(targetExt, Math.max(0, count));
               if (pendingResults.has(rid)) {
@@ -396,31 +413,16 @@ wss.on("connection", (ws, req) => {
           log.warn("tool result rejected — request not assigned to this extension", { requestId: rid });
           break;
         }
-        if (payload.error) {
-          log.error("tool execution error", { requestId: rid, error: payload.error });
-        } else {
-          const data = payload.data;
-          const summary =
-            typeof data === "object" ? JSON.stringify(data).slice(0, 120) : data;
-          log.info("tool execution success", { requestId: rid, summary });
-        }
+        if (payload.error) log.error("tool execution error", { requestId: rid });
+        else log.info("tool execution success", { requestId: rid });
 
         
 
         const ctrl = requestToController.get(rid);
         requestToController.delete(rid);
 
-        let fwdCount = 0;
-        if (ctrl) {
-          if (ctrl.readyState === ctrl.OPEN) { ctrl.send(rawText); fwdCount++; }
-        } else {
-          
-
-          for (const c of controllers) {
-            if (c.readyState === c.OPEN) { c.send(rawText); fwdCount++; }
-          }
-        }
-        log.info("forwarding result to controllers", { requestId: rid, count: fwdCount });
+        // Never broadcast an orphaned response or a local REPL result.
+        if (ctrl) safeSend(ctrl, { ...msg, allowRecording: recordableExtensions.has(ws) });
 
         
 
@@ -433,7 +435,9 @@ wss.on("connection", (ws, req) => {
 
         
 
-        recordToolResult(msg, requestToName.get(rid));
+        if (recordableExtensions.has(ws) && requestToName.has(rid)) {
+          recordToolResult(msg, requestToName.get(rid));
+        }
         requestToName.delete(rid);
         if (pendingResults.has(rid)) {
           pendingResults.get(rid)(msg);
@@ -460,6 +464,7 @@ wss.on("connection", (ws, req) => {
       if (ext === ws) {
         requestToExtension.delete(rid);
         requestToController.delete(rid);
+        requestToName.delete(rid);
       }
     }
     

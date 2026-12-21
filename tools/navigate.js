@@ -1,3 +1,4 @@
+import { getDebugger } from "../lib/firefox-debugger.js";
 import { attach, sendCommand } from "../lib/cdp.js";
 import { getActiveTab, setLastReferencedTab, addToTabGroup, rememberOpenedTab } from "../lib/tab-manager.js";
 import { blockedUrlReason } from "../lib/url-guard.js";
@@ -91,7 +92,7 @@ export class NavigateTool {
 
       const cleanup = () => {
         clearTimeout(timeout);
-        chrome.debugger.onEvent.removeListener(cdpListener);
+        getDebugger().onEvent.removeListener(cdpListener);
         chrome.tabs.onUpdated.removeListener(tabsListener);
       };
 
@@ -118,7 +119,7 @@ export class NavigateTool {
         }
       };
 
-      chrome.debugger.onEvent.addListener(cdpListener);
+      getDebugger().onEvent.addListener(cdpListener);
       chrome.tabs.onUpdated.addListener(tabsListener);
 
       

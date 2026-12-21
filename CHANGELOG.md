@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.8.0-beta.3] - 2026-12-21
+
+### Privacy and security
+- Save only explicitly non-private tabs and site sessions. Block ambiguous legacy restores, suppress private page notifications and omit URLs and titles from navigation events.
+- Keep command data out of daemon logs. Disable command recordings when private access is possible or unknown. Stop writing full scan reports to temporary files by default.
+- Require TLS for non-loopback WebSocket connections, including previously saved endpoints. Protect browser security policies during response mocking.
+- Update the extension, MCP server and daemon together. [Upgrade instructions and data handling](docs/firefox.md).
+
+### Firefox
+- Keep the existing add-on ID and all automation commands. Use the Firefox debugger adapter without replacing the browser's debugger API. Remove unused files from extension builds.
+- Show the beta version and the server origin in connection settings. Fix the MCP snippet for installations with the OpenWeb CLI on PATH.
+
 ## [1.8.0-beta.2] - 2026-12-12
 
 ### Added

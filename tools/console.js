@@ -1,3 +1,4 @@
+import { getDebugger } from "../lib/firefox-debugger.js";
 import { attach, sendCommand, getActiveTabId } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
 
@@ -20,7 +21,7 @@ function ensureListener() {
   if (listenerAdded) return;
   listenerAdded = true;
 
-  chrome.debugger.onEvent.addListener((source, method, params) => {
+  getDebugger().onEvent.addListener((source, method, params) => {
     const tabId = source.tabId;
     if (!tabId || !capturingTabs.has(tabId)) return;
 

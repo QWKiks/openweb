@@ -12,10 +12,12 @@ if (!["chrome", "edge", "firefox"].includes(TARGET)) {
 }
 
 const FILES = [
-  "background.js", "background.html", "offscreen.html", "offscreen.js",
+  "background.js", ...(TARGET === "firefox" ? ["background.html"] : ["offscreen.html", "offscreen.js"]),
   "lib", "tools", "popup", "devtools", "icon", "_locales", "LICENSE",
 ];
 
+// Server modules and the unused compatibility bundle are not extension code.
+const EXCLUDE = new Set([".DS_Store", "browser-polyfill.min.js", "recorder.js", "logger.js", "origin.js", "match-pattern.js"]);
 const OUT = join(ROOT, "dist", TARGET);
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
@@ -23,7 +25,7 @@ mkdirSync(OUT, { recursive: true });
 for (const file of FILES) {
   const source = join(ROOT, file);
   if (!existsSync(source)) throw new Error(`build: ${file} is missing`);
-  cpSync(source, join(OUT, file), { recursive: true, filter: (src) => basename(src) !== ".DS_Store" });
+  cpSync(source, join(OUT, file), { recursive: true, filter: (src) => !EXCLUDE.has(basename(src)) });
 }
 
 const manifest = join(ROOT, "config", TARGET === "firefox" ? "manifest.firefox.json" : "manifest.chrome.json");

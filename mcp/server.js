@@ -1,3 +1,4 @@
+import { isLoopback } from "../lib/endpoint.js";
 import dotenv from "dotenv";
 import { randomUUID, randomBytes, timingSafeEqual } from "node:crypto";
 
@@ -223,7 +224,7 @@ function openDaemonConnection() {
       try {
         msg = JSON.parse(raw.toString());
       } catch (e) {
-        logError("Failed to parse message from daemon", e.message);
+        logError("Failed to parse message from daemon");
         return;
       }
 
@@ -268,7 +269,7 @@ function openDaemonConnection() {
         const resolver = pendingCalls.get(msg.responseToRequestId);
         if (resolver) {
           pendingCalls.delete(msg.responseToRequestId);
-          resolver(msg.payload);
+          resolver({ ...msg.payload, allowRecording: msg.allowRecording === true });
         } else {
           logError("No resolver for tool result", msg.responseToRequestId);
         }
@@ -299,7 +300,6 @@ function openDaemonConnection() {
 function sendToolCall(name, args, progressToken) {
   return new Promise(async (resolve) => {
     logInfo("Tool call requested", name);
-    logDebug("Tool args", args);
 
     if (!ws || ws.readyState !== WebSocket.OPEN || !daemonRegistered) {
       logError("WebSocket not connected, state:", ws?.readyState);
@@ -360,7 +360,7 @@ function sendToolCall(name, args, progressToken) {
       clearTimeout(timeout);
       if (progressInterval) clearInterval(progressInterval);
       if (payload?.error) {
-        logError("Tool call returned error", { name, requestId, error: payload.error });
+        logError("Tool call returned error", { name, requestId });
       } else {
         logInfo("Tool call succeeded", { name, requestId });
       }
@@ -642,7 +642,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const workflow = COMPOSITE_WORKFLOWS[name](args);
     const result = await workflowEngine.run(workflow, args);
     if (!result.success) {
-      logError("Composite workflow failed", { name, error: result.error });
+      logError("Composite workflow failed", { name });
       return fail(`${name}: ${result.error}`);
     }
     return successResult(formatResult(name, result.data || {}));
@@ -668,8 +668,12 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     }
     if (!daemonRegistered) return fail(`daemon disconnected (${DAEMON_URL}). Start it with: openweb daemon start`);
     const health = new URL(DAEMON_URL);
-    const browsers = await fetch(`http://${health.hostname}:${Number(health.port || 10086) + 1}/health`, { signal: AbortSignal.timeout(2000) })
-      .then((r) => r.json()).then((h) => h.browsers, () => null);
+    const browsers = health.protocol === "ws:" && isLoopback(health.hostname)
+      ? await fetch(`http://${health.hostname}:${Number(health.port || 80) + 1}/health`, {
+          signal: AbortSignal.timeout(2000), redirect: "error",
+        })
+          .then((r) => r.json()).then((h) => h.browsers, () => null)
+      : null;
     const list = browsers ? (browsers.length ? browsers.join(", ") : "none: open the extension") : "unknown";
     return successResult(`daemon authenticated at ${DAEMON_URL}\nversion: ${daemonInfo.version || "legacy"}; protocol: ${daemonInfo.protocolVersion ?? 1}\nbrowsers: ${list}`);
   }
@@ -691,7 +695,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       : await sendToolCall(name, { ...args, fileData: files }, progressToken);
   }
   if (result.error) {
-    logError("Tool call returned error", { name, error: result.error });
+    logError("Tool call returned error", { name });
     return fail(result.error);
   }
   const data = result.data;
@@ -709,7 +713,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     return successResult(`PDF saved to ${path}`);
   }
 
-  return successResult(formatResult(name, data));
+  return successResult(formatResult(name, data, result.allowRecording));
 });
 
 const transport = process.argv.includes("--transport")

@@ -1,4 +1,4 @@
-// must stay first: it provides chrome.debugger in Firefox before anything uses it
+// must stay first: it initializes the Firefox adapter before anything uses it
 import "./lib/firefox-debugger.js";
 import { register, getToolNames } from "./tools/registry.js";
 import { wsClient, setTrackToolCall, setTrackError, setRateLimit as setWsRateLimit } from "./lib/ws-client.js";
@@ -222,13 +222,12 @@ chrome.runtime.onConnect.addListener((port) => {
 const OFFSCREEN_URL = chrome.runtime.getURL("offscreen.html");
 const KEEPALIVE_INTERVAL_MS = 25000; 
 
-async function ensureOffscreen() {
-  if (!chrome.offscreen) return; 
+async function ensureOffscreen(offscreen) {
 
   try {
-    const existing = await chrome.offscreen.hasDocument();
+    const existing = await offscreen.hasDocument();
     if (!existing) {
-      await chrome.offscreen.createDocument({
+      await offscreen.createDocument({
         url: OFFSCREEN_URL,
         reasons: ["MESSAGES"],
         justification: "Persistent port connection keeps service worker alive for WebSocket",
@@ -241,13 +240,13 @@ async function ensureOffscreen() {
 }
 
 if (chrome.offscreen) {
-  ensureOffscreen();
-  setInterval(() => { ensureOffscreen(); }, KEEPALIVE_INTERVAL_MS);
+  ensureOffscreen(chrome.offscreen);
+  setInterval(ensureOffscreen, KEEPALIVE_INTERVAL_MS, chrome.offscreen);
 }
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-  if (changeInfo.status === 'complete' && wsClient.isConnected()) {
-    wsClient.send({ type: "page_changed", url: tab.url, title: tab.title });
+  if (changeInfo.status === "complete" && tab.incognito === false && wsClient.isConnected()) {
+    wsClient.send({ type: "page_changed" });
   }
 });
 
@@ -297,15 +296,6 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           await setRateLimit(message.perSec ?? 0);
           sendResponse({ success: true, rateLimitPerSec: message.perSec ?? 0 });
           break;
-
-        case "GENERATE_CONNECTION": {
-          const resp = await fetch(`${message.serverBase}/api/connections`, {
-            method: "POST",
-          });
-          if (!resp.ok) throw new Error(`Server error: ${resp.status}`);
-          sendResponse(await resp.json());
-          break;
-        }
 
         default:
           sendResponse({ error: `unknown type: ${message.type}` });

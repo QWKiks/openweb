@@ -13,7 +13,7 @@ Node.js и npm заранее **не нужны**. Установщик рабо
 **macOS / Linux**
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.2/scripts/bootstrap-install.sh -o /tmp/openweb-bootstrap-install.sh
+curl -fsSL https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.3/scripts/bootstrap-install.sh -o /tmp/openweb-bootstrap-install.sh
 bash /tmp/openweb-bootstrap-install.sh --channel preview --agents codex,claude
 ```
 
@@ -22,7 +22,7 @@ bash /tmp/openweb-bootstrap-install.sh --channel preview --agents codex,claude
 ```powershell
 $installer = Join-Path $env:TEMP "openweb-bootstrap-install.ps1"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.2/scripts/bootstrap-install.ps1" -OutFile $installer
+Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/QWKiks/openweb/v1.8.0-beta.3/scripts/bootstrap-install.ps1" -OutFile $installer
 powershell -NoProfile -ExecutionPolicy Bypass -File $installer -Channel preview -Agents "codex,claude"
 ```
 
@@ -58,7 +58,9 @@ node "<папка-состояния>/launcher.mjs" doctor
 Для Chrome и Edge используйте папку `extensions`, которую вывел setup, или распакуйте ZIP для своего браузера. Сохраните путь к папке при обновлениях, чтобы идентификатор расширения не изменился.
 
 - **Chrome / Edge и совместимые Chromium-браузеры:** откройте `chrome://extensions` или `edge://extensions`, включите режим разработчика, нажмите «Загрузить распакованное расширение» и выберите соответствующую папку `extensions/chrome` или `extensions/edge`.
-- **Firefox для компьютера 140 и новее** — [Скачайте подписанный Mozilla файл XPI для OpenWeb 1.8.0-beta.2](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.2/openweb-1.8.0-beta.2-firefox.xpi). В Firefox откройте `about:addons`, нажмите на шестерёнку, выберите «Установить дополнение из файла…» и укажите XPI. Подтвердите установку. Расширение сохранится после перезапуска Firefox.
+- **Firefox для компьютера 140 и новее** — [Скачайте подписанный Mozilla файл XPI для OpenWeb 1.8.0-beta.3](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.3/openweb-1.8.0-beta.3-firefox.xpi). В Firefox откройте `about:addons`, нажмите на шестерёнку, выберите «Установить дополнение из файла…» и укажите XPI. Подтвердите установку. Расширение сохранится после перезапуска Firefox.
+
+Обновите расширение, MCP-сервер и демон вместе. Внешним серверам нужен `wss://`. Перед восстановлением данных прочитайте [о приватности и переходе с beta.2](docs/firefox.md).
 
 Расширение автоматически подключается к `ws://127.0.0.1:10086/ws`; основной кнопки «Подключиться» нет. Откройте его окно, чтобы проверить готовность. Если использовали `--no-start`, запустите выведенную команду CLI с `daemon start` и дождитесь подключения. Перезапустите AI-клиент. Первый запрос: «Открой https://example.com и прочитай заголовок страницы».
 

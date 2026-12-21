@@ -1,3 +1,4 @@
+import { DEFAULT_WS_URL, websocketURL } from "../lib/endpoint.js";
 import "../lib/browser-compat.js";
 import { init as initI18n, t as _t, getEffectiveLocale, AVAILABLE_LOCALES, LOCALE_NAMES, getLanguage, setLanguage } from "../lib/i18n.js";
 
@@ -51,7 +52,7 @@ async function setTheme(theme) {
 }
 
 function initUI() {
-  $("version").textContent = `v${chrome.runtime.getManifest().version}`;
+  $("version").textContent = `v${chrome.runtime.getManifest().version_name}`;
   $("status-label").textContent = t("notReadyMessage");
   $("guide-text").textContent = t("guideText");
   $("open-dev-btn").textContent = t("openDevSettings");
@@ -152,8 +153,35 @@ function formatUptime(ms) {
   return `${h}h${m % 60}m`;
 }
 
-const COPY_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
-const CHECK_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+function attachCopyButton(buttonId, textId) {
+  const button = $(buttonId);
+  const original = button.querySelector("svg");
+  const check = original.cloneNode(false);
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", "M20 6 9 17 4 12");
+  check.append(path);
+  let timer;
+  button.addEventListener("click", async () => {
+    await navigator.clipboard.writeText($(textId).textContent);
+    button.replaceChildren(check);
+    button.classList.add("copied");
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      button.replaceChildren(original);
+      button.classList.remove("copied");
+    }, 1500);
+  });
+}
+
+function selectedEndpoint() {
+  const value = $("dev-server-url").value.trim();
+  try {
+    return websocketURL(value);
+  } catch {
+    showDevStatus(t(value ? "devUrlWrongProtocol" : "devUrlEmpty"), "error");
+    return null;
+  }
+}
 
 function enableDevMode() {
   devMode = true;
@@ -163,17 +191,7 @@ function enableDevMode() {
 }
 
 function attachEventListeners() {
-  $("copy-url-btn").addEventListener("click", async () => {
-    const text = $("default-url").textContent;
-    await navigator.clipboard.writeText(text);
-    const btn = $("copy-url-btn");
-    btn.innerHTML = CHECK_SVG;
-    btn.classList.add("copied");
-    setTimeout(() => {
-      btn.innerHTML = COPY_SVG;
-      btn.classList.remove("copied");
-    }, 1500);
-  });
+  attachCopyButton("copy-url-btn", "default-url");
 
   $("open-dev-btn").addEventListener("click", () => {
     enableDevMode();
@@ -198,11 +216,8 @@ function attachEventListeners() {
   });
 
   $("dev-test-btn").addEventListener("click", async () => {
-    const url = $("dev-server-url").value.trim();
-    if (!url) return showDevStatus(t("devUrlEmpty"), "error");
-    if (!url.startsWith("ws://") && !url.startsWith("wss://")) {
-      return showDevStatus(t("devUrlWrongProtocol"), "error");
-    }
+    const url = selectedEndpoint();
+    if (!url) return;
 
     $("dev-test-btn").textContent = t("devTesting");
     $("dev-test-btn").disabled = true;
@@ -219,31 +234,28 @@ function attachEventListeners() {
     }
   });
 
-  $("dev-save-btn").addEventListener("click", async () => {
-    const url = $("dev-server-url").value.trim();
-    if (!url) return showDevStatus(t("devUrlEmpty"), "error");
-    if (!url.startsWith("ws://") && !url.startsWith("wss://")) {
-      return showDevStatus(t("devUrlWrongProtocol"), "error");
-    }
+  let pendingEndpoint;
+  function cancelTrust() {
+    pendingEndpoint = null;
+    trustDialog.classList.add("hidden");
+  }
 
+  $("dev-server-url").addEventListener("input", cancelTrust);
+  $("dev-save-btn").addEventListener("click", () => {
+    pendingEndpoint = selectedEndpoint();
+    if (!pendingEndpoint) return;
+    $("trust-endpoint").textContent = new URL(pendingEndpoint).origin;
     trustDialog.classList.remove("hidden");
-    if (url.startsWith("ws://")) {
-      $("trust-insecure").classList.remove("hidden");
-      $("trust-insecure").textContent = t("devTrustWarningInsecure");
-    } else {
-      $("trust-insecure").classList.add("hidden");
-    }
   });
 
-  $("trust-cancel").addEventListener("click", () => {
-    trustDialog.classList.add("hidden");
-  });
-
+  $("trust-cancel").addEventListener("click", cancelTrust);
   $("trust-confirm").addEventListener("click", async () => {
-    const url = $("dev-server-url").value.trim();
-    trustDialog.classList.add("hidden");
-
-    await chrome.runtime.sendMessage({ type: "CONNECT", url });
+    const url = selectedEndpoint();
+    const confirmed = url && url === pendingEndpoint;
+    cancelTrust();
+    if (!confirmed) return;
+    const result = await chrome.runtime.sendMessage({ type: "CONNECT", url });
+    if (!result?.success) return showDevStatus(t("devTestFailed"), "error");
     showDevStatus(t("devSaved"), "success");
     setTimeout(() => {
       chrome.runtime.sendMessage({ type: "GET_STATUS" }).then(s => s && updateStatus(s)).catch(() => {});
@@ -251,21 +263,12 @@ function attachEventListeners() {
   });
 
   $("dev-reset-btn").addEventListener("click", () => {
-    $("dev-server-url").value = "ws://127.0.0.1:10086/ws";
+    cancelTrust();
+    $("dev-server-url").value = DEFAULT_WS_URL;
     showDevStatus("", "");
   });
 
-  $("copy-mcp-btn").addEventListener("click", async () => {
-    const text = $("mcp-config").textContent;
-    await navigator.clipboard.writeText(text);
-    const btn = $("copy-mcp-btn");
-    btn.innerHTML = CHECK_SVG;
-    btn.classList.add("copied");
-    setTimeout(() => {
-      btn.innerHTML = COPY_SVG;
-      btn.classList.remove("copied");
-    }, 1500);
-  });
+  attachCopyButton("copy-mcp-btn", "mcp-config");
 
   $("mcp-toggle").addEventListener("click", () => {
     const body = $("mcp-body");
@@ -305,12 +308,11 @@ function showDevStatus(text, type) {
 }
 
 function updateMcpConfig() {
-  const mcpPath = "mcp-server.js";
   const config = {
     mcpServers: {
       openweb: {
-        command: "node",
-        args: [mcpPath],
+        command: "openweb",
+        args: ["mcp"],
       },
     },
   };
@@ -323,6 +325,9 @@ let metricsInterval = null;
 
 async function boot() {
   await loadTheme();
+  const saved = (await chrome.storage.local.get("local_url")).local_url;
+  $("dev-server-url").value = saved || DEFAULT_WS_URL;
+  $("default-url").textContent = saved || DEFAULT_WS_URL;
   initUI();
   
 
@@ -331,6 +336,7 @@ async function boot() {
   initUI();
   
 
+  if (saved && !selectedEndpoint()) enableDevMode();
   chrome.runtime.sendMessage({ type: "GET_STATUS" }).then(status => {
     if (!status) return;
     $("rate-limit-input").value = status.metrics?.rateLimitPerSec ?? 0;

@@ -42,11 +42,15 @@ function table({ caption, headers, data }) {
 }
 
 /** The full report is tens of kilobytes: summarise it and keep the rest in a file. */
-function securitySummary(report) {
-  const dir = mkdtempSync(join(tmpdir(), "openweb-scan-"));
-  const file = join(dir, "report.json");
-  const full = JSON.stringify(report);
-  writeFileSync(file, full, { mode: 0o600 });
+function securitySummary(report, allowRecording) {
+  let note = "Report kept off disk for privacy.";
+  if (allowRecording === true) {
+    const dir = mkdtempSync(join(tmpdir(), "openweb-scan-"));
+    const file = join(dir, "report.json");
+    const full = JSON.stringify(report);
+    writeFileSync(file, full, { mode: 0o600 });
+    note = `Full JSON report (${Math.round(full.length / 1024)} KB): ${file}`;
+  }
 
   const seen = new Set();
   const issues = [];
@@ -65,7 +69,7 @@ function securitySummary(report) {
     `${report.url}`,
     `Risk ${report.risk?.level ?? "unknown"}, ${issues.length} findings (heuristics: verify before acting)`,
     ...shown,
-    `Full JSON report (${Math.round(full.length / 1024)} KB): ${file}`,
+    note,
   ].join("\n");
 }
 
@@ -134,11 +138,11 @@ const formatters = {
   multi_tab_extract: (d) => d.pages.map((p) => `## ${p.url}\n${content(p.content) || "(could not read)"}`).join("\n\n"),
 };
 
-export function formatResult(name, data) {
+export function formatResult(name, data, allowRecording) {
   if (data?.dialog) return `${data.dialog.type} dialog opened: ${JSON.stringify(data.dialog.message)}. ${data.note}`;
   if (typeof data === "string") return data;
   if (data === null || data === undefined) return "ok";
-  return formatters[name]?.(data) ?? json(data);
+  return formatters[name]?.(data, allowRecording) ?? json(data);
 }
 
 const ACTS = /^(click|fill|form_fill|send_keys|select|select_autocomplete|drag_drop|upload|evaluate|smart_fill|login_flow|form_wizard)$/;
