@@ -20,6 +20,8 @@ Chrome 扩展
 
 ## 快速开始
 
+> **Firefox 桌面版 140 及以上版本** — [下载经 Mozilla 签名的 OpenWeb 1.8.0-beta.2 XPI 文件](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.2/openweb-1.8.0-beta.2-firefox.xpi)。在 Firefox 中打开 `about:addons`，点击齿轮图标，选择“从文件安装附加组件…”，选中 XPI 文件并确认安装。重启 Firefox 后扩展仍会保留。
+
 ### 安装方法
 
 对于 macOS 用户，强烈建议通过 **Homebrew** 进行本地安装，因为它提供了自动完整性校验：

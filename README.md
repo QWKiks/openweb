@@ -40,6 +40,8 @@ Browser
 
 ## Quick Start
 
+> **Firefox Desktop 140+** — [Download the Mozilla-signed XPI for OpenWeb 1.8.0-beta.2](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.2/openweb-1.8.0-beta.2-firefox.xpi). In Firefox, open `about:addons`, click the gear icon, choose **Install Add-on From File…** and select the XPI. Confirm installation. The extension stays installed after Firefox restarts.
+
 ### Installation
 
 For macOS users, installing natively via **Homebrew** is highly recommended as it provides automated integrity verification:
