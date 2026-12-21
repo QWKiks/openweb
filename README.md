@@ -69,11 +69,10 @@ Running setup through npx does not add a global `openweb` executable to your PAT
 
 ### Connect the browser
 
-Use the stable `extensions` directory printed by setup. It stays at the same path across updates, preserving the unpacked extension identity:
+For Chrome and Edge, use the stable `extensions` directory printed by setup or extract the matching release ZIP. Keep the folder in place across updates to preserve the extension ID.
 
-- **Chrome / Edge and compatible Chromium browsers:** open `chrome://extensions` or `edge://extensions`, enable Developer mode, select **Load unpacked**, and choose the printed `extensions/chrome` or `extensions/edge` folder.
-- **Firefox 128+:** open `about:debugging` → **This Firefox** → **Load Temporary Add-on**, then select the printed `extensions/firefox/manifest.json`. Firefox removes temporary add-ons on restart; permanent distribution requires a signed add-on.
-- **Release archives:** once a release exists, its Chrome/Edge/Firefox ZIPs can be extracted and loaded the same way. These are development/sideload archives, not published store listings.
+- **Chrome / Edge and compatible Chromium browsers:** open `chrome://extensions` or `edge://extensions`, enable Developer mode, select **Load unpacked**, and choose the corresponding `extensions/chrome` or `extensions/edge` folder.
+- **Firefox Desktop 140+** — [Download the Mozilla-signed XPI for OpenWeb 1.8.0-beta.2](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.2/openweb-1.8.0-beta.2-firefox.xpi). In Firefox, open `about:addons`, click the gear icon, choose **Install Add-on From File…** and select the XPI. Confirm installation. The extension stays installed after Firefox restarts.
 
 The extension automatically connects to `ws://127.0.0.1:10086/ws`; there is no main Connect button. Open its popup to check readiness. If you used `--no-start`, run the printed CLI with `daemon start` and wait for the connection. Restart your AI client. First request: “Open https://example.com and read its title.” MCP also starts a missing local daemon on the first browser operation, so a separate OS service is optional. Set `OPENWEB_AUTOSTART=0` to disable this behavior.
 
