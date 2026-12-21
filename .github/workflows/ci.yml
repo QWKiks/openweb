@@ -1,11 +1,25 @@
 name: CI
-on: [push, pull_request, workflow_call]
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_call:
 permissions:
   contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      preview: ${{ steps.preview.outputs.version }}
     steps:
+      - name: Resolve one public preview for the bootstrap matrix
+        id: preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(gh api 'repos/QWKiks/openweb/releases?per_page=100' --jq '[.[] | select(.prerelease and (.draft | not))][0].tag_name')
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ ]]
+          echo "version=${version#v}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -23,6 +37,8 @@ jobs:
           if-no-files-found: error
   test:
     needs: build
+    env:
+      PREVIEW_VERSION: ${{ needs.build.outputs.preview }}
     strategy:
       fail-fast: false
       matrix:
@@ -57,7 +73,7 @@ jobs:
           CODEX_HOME: ${{ runner.temp }}/openweb-system-node-home/.codex
           OPENWEB_HOME: ${{ runner.temp }}/openweb-system-node-state
           OPENWEB_NO_UPDATE_CHECK: '1'
-        run: bash scripts/bootstrap-install.sh --channel preview --no-start --wait 0 --agents codex
+        run: bash scripts/bootstrap-install.sh --channel preview --version "$PREVIEW_VERSION" --no-start --wait 0 --agents codex
       - name: Install a GitHub release with compatible system Node.js (Windows)
         if: matrix.node == 24 && runner.os == 'Windows'
         shell: powershell
@@ -67,7 +83,7 @@ jobs:
           LOCALAPPDATA: ${{ runner.temp }}/openweb-system-node-home/AppData/Local
           OPENWEB_HOME: ${{ runner.temp }}/openweb-system-node-state
           OPENWEB_NO_UPDATE_CHECK: '1'
-        run: ./scripts/bootstrap-install.ps1 -Channel preview -NoStart -Wait 0 -Agents codex
+        run: ./scripts/bootstrap-install.ps1 -Channel preview -Version $env:PREVIEW_VERSION -NoStart -Wait 0 -Agents codex
       - name: Install Chrome for Testing
         if: matrix.node == 24 && matrix.os != 'macos-latest'
         run: npx --no-install puppeteer browsers install chrome
@@ -75,6 +91,9 @@ jobs:
         if: matrix.node == 24 && matrix.os != 'macos-latest'
         run: node scripts/smoke-chrome.js
   bootstrap:
+    needs: build
+    env:
+      PREVIEW_VERSION: ${{ needs.build.outputs.preview }}
     strategy:
       fail-fast: false
       matrix:
@@ -101,7 +120,7 @@ jobs:
             HOME="$BOOTSTRAP_HOME" USERPROFILE="$BOOTSTRAP_HOME" \
             XDG_CONFIG_HOME="$BOOTSTRAP_HOME/.config" OPENWEB_HOME="$BOOTSTRAP_STATE" \
             OPENWEB_NO_UPDATE_CHECK=1 \
-            bash scripts/bootstrap-install.sh --channel preview --no-start --wait 0 --agents codex
+            bash scripts/bootstrap-install.sh --channel preview --version "$PREVIEW_VERSION" --no-start --wait 0 --agents codex
       - name: Replace outdated system Node.js (macOS/Linux)
         if: runner.os != 'Windows'
         env:
@@ -112,7 +131,7 @@ jobs:
           OPENWEB_NO_UPDATE_CHECK: '1'
         run: |
           node --version
-          bash scripts/bootstrap-install.sh --channel preview --no-start --wait 0 --agents codex
+          bash scripts/bootstrap-install.sh --channel preview --version "$PREVIEW_VERSION" --no-start --wait 0 --agents codex
       - name: Install a GitHub release with no system Node.js (Windows)
         if: runner.os == 'Windows'
         shell: powershell
@@ -128,7 +147,7 @@ jobs:
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:TEMP"
           if (Get-Command node.exe -ErrorAction SilentlyContinue) { throw "Node.js is still on the isolated PATH" }
           if (Get-Command npm.cmd -ErrorAction SilentlyContinue) { throw "npm is still on the isolated PATH" }
-          & ./scripts/bootstrap-install.ps1 -Channel preview -NoStart -Wait 0 -Agents codex
+          & ./scripts/bootstrap-install.ps1 -Channel preview -Version $env:PREVIEW_VERSION -NoStart -Wait 0 -Agents codex
       - name: Replace outdated system Node.js (Windows)
         if: runner.os == 'Windows'
         shell: powershell
@@ -140,7 +159,7 @@ jobs:
           OPENWEB_NO_UPDATE_CHECK: '1'
         run: |
           if ((& node.exe --version).Trim() -notmatch '^v20\.') { throw "CI expected outdated Node.js 20 on PATH" }
-          & ./scripts/bootstrap-install.ps1 -Channel preview -NoStart -Wait 0 -Agents codex
+          & ./scripts/bootstrap-install.ps1 -Channel preview -Version $env:PREVIEW_VERSION -NoStart -Wait 0 -Agents codex
   audit:
     runs-on: ubuntu-latest
     steps:
