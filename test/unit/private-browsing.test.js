@@ -109,3 +109,20 @@ it("does not export an automatic report without explicit permission to record", 
     assert.match(formatResult("security_scan", { url: normal.url }, allow), /off disk/);
   }
 });
+
+it("validates imported sessions as strictly as disk snapshots, including the session_manager alias", async () => {
+  const { session } = await state.saveAll(normal, { includeData: true });
+  assert.equal(session.incognito, false);
+  assert.equal(session.origin, "https://normal.test");
+  commands.length = 0;
+  for (const incognito of [true, undefined]) {
+    const imported = { ...session, incognito };
+    await assert.rejects(state.loadAll({ session: imported }, normal), /unmarked/);
+    await assert.rejects(new SessionManagerTool().execute({ cmd: "load", session: imported }), /unmarked/);
+  }
+  await assert.rejects(state.loadAll({ session: { ...session, origin: "https://other.test" } }, normal), /original site/);
+  await assert.rejects(state.loadAll({ session }, hidden), /normal tab/);
+  assert.deepEqual(commands, []);
+  await state.loadAll({ session }, normal);
+  assert.ok(commands.some(c => c.method === "Network.setCookie"));
+});

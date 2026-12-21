@@ -76,10 +76,17 @@ describe("Daemon — roles and auth", () => {
     await send(controller, call("2"));
     assert.equal(got(ext, "tool_call").length, 1);
 
+    const other = await connect();
+    await send(other, { type: "register", token: "secret" });
+    await send(other, call("2"));
+    assert.match(got(other, "tool_result")[0].payload.error, /already in progress/);
+    assert.equal(got(ext, "tool_call").length, 1);
+
     await send(anonymous, { type: "tool_result", responseToRequestId: "2", payload: { data: "forged" } });
     assert.equal(got(controller, "tool_result").length, 0);
     await send(ext, { type: "tool_result", responseToRequestId: "2", payload: { data: "real" } });
     assert.equal(got(controller, "tool_result")[0].payload.data, "real");
+    assert.equal(got(other, "tool_result").length, 1);
   });
 
   it("only relays normal tab invalidations and keeps private data out of logs and recordings", async () => {

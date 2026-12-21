@@ -158,7 +158,7 @@ export const TOOLS = [
       value: str(),
       url: str(), domain: str(), path: str(), secure: bool(), httpOnly: bool(), sameSite: str(), expires: num(),
       includeData: bool("save: also return the saved secrets"),
-      session: obj("load: data to restore instead of the saved one"),
+      session: obj("load: normal session exported with includeData, on the same origin"),
       tabId,
     }, ["scope", "cmd"]),
 

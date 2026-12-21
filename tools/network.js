@@ -1,4 +1,4 @@
-import { getDebugger } from "../lib/firefox-debugger.js";
+import { getDebugger, pageWorldOptions } from "../lib/firefox-debugger.js";
 import { assertMockHeader } from "../lib/response-headers.js";
 import { attach, sendCommand, getActiveTabId } from "../lib/cdp.js";
 import { getActiveTab } from "../lib/tab-manager.js";
@@ -531,7 +531,7 @@ export class NetworkTool {
           };
         })()`,
         returnByValue: true,
-        ...(getDebugger().isEmulated ? { pageWorld: true } : {}),
+        ...pageWorldOptions(),
         awaitPromise: false,
       });
 
@@ -549,7 +549,7 @@ export class NetworkTool {
           };
         })()`,
         returnByValue: true,
-        ...(getDebugger().isEmulated ? { pageWorld: true } : {}),
+        ...pageWorldOptions(),
         awaitPromise: false,
       });
 
@@ -561,7 +561,7 @@ export class NetworkTool {
       const result = await sendCommand("Runtime.evaluate", {
         expression: `(() => { window.__wsMessages = []; return { status: "cleared" }; })()`,
         returnByValue: true,
-        ...(getDebugger().isEmulated ? { pageWorld: true } : {}),
+        ...pageWorldOptions(),
         awaitPromise: false,
       });
 
@@ -602,7 +602,7 @@ export class NetworkTool {
         expression: `fetch(${JSON.stringify(target)}, { mode: 'no-cors', cache: 'no-store' }).then(() => 1, () => 0)`,
         awaitPromise: true,
         // in Firefox only the page's own requests are attributed to the tab
-        ...(getDebugger().isEmulated ? { pageWorld: true } : {}),
+        ...pageWorldOptions(),
       });
       await new Promise((r) => setTimeout(r, 200));
     } finally {

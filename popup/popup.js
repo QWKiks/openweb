@@ -176,7 +176,12 @@ function attachCopyButton(buttonId, textId) {
 function selectedEndpoint() {
   const value = $("dev-server-url").value.trim();
   try {
-    return websocketURL(value);
+    const endpoint = websocketURL(value);
+    if (chrome.runtime.getManifest().manifest_version === 3 && new URL(endpoint).origin !== new URL(DEFAULT_WS_URL).origin) {
+      showDevStatus(t("devLocalEndpointOnly"), "error");
+      return null;
+    }
+    return endpoint;
   } catch {
     showDevStatus(t(value ? "devUrlWrongProtocol" : "devUrlEmpty"), "error");
     return null;

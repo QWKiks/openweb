@@ -1,5 +1,5 @@
 import { WebSocketServer } from "ws";
-import { timingSafeEqual, randomBytes } from "crypto";
+import { timingSafeEqual, randomBytes, randomUUID } from "crypto";
 import { createServer } from "http";
 import { log, debug, metrics } from "../lib/logger.js";
 import { isRecording, startSession, recordToolCall, recordToolResult, stopSession } from "../lib/recorder.js";
@@ -100,6 +100,25 @@ const requestToExtension = new Map();
 
                                                             
 const requestToController = new Map();
+const requestTimers = new Map();
+
+function forgetRequest(rid) {
+  const ext = requestToExtension.get(rid);
+  if (extActiveRequests.has(ext)) {
+    extActiveRequests.set(ext, Math.max(0, extActiveRequests.get(ext) - 1));
+  }
+  clearTimeout(requestTimers.get(rid));
+  requestTimers.delete(rid);
+  requestToExtension.delete(rid);
+  requestToController.delete(rid);
+  requestToName.delete(rid);
+}
+
+function forgetExtensionRequests(ws) {
+  for (const [rid, ext] of requestToExtension) {
+    if (ext === ws) forgetRequest(rid);
+  }
+}
 
                                                     
 let current = null;
@@ -123,13 +142,7 @@ cleanupIntervals.push(setInterval(() => {
       extensionHeartbeats.delete(ws);
       
 
-      for (const [rid, ext] of requestToExtension) {
-        if (ext === ws) {
-          requestToExtension.delete(rid);
-          requestToController.delete(rid);
-          requestToName.delete(rid);
-        }
-      }
+      forgetExtensionRequests(ws);
       try { ws.close(4002, "Stale — no heartbeat"); } catch {}
     }
   }
@@ -343,31 +356,27 @@ wss.on("connection", (ws, req) => {
 
         
 
-        requestToController.set(rid, ws);
-
-        
+        if (requestToExtension.has(rid) || pendingResults.has(rid)) {
+          safeSend(ws, { type: "tool_result", responseToRequestId: rid, payload: { error: "Request already in progress" } });
+          break;
+        }
 
         if (extensions.size === 0) {
-          log.warn("tool call failed — no extension connected", { requestId: rid });
-          const errorResult = JSON.stringify({
+          safeSend(ws, {
             type: "tool_result",
             responseToRequestId: rid,
             payload: { error: "No extension connected. Open the extension first." },
           });
-          for (const ctrl of controllers) if (ctrl.readyState === ctrl.OPEN) ctrl.send(errorResult);
-          requestToController.delete(rid);
           break;
         }
-
-        
 
         const targetBrowserId = msg.payload?.args?._browserId || null;
         const targetExt = pickExtension(targetBrowserId);
         if (!targetExt) {
           const connected = [...extensions].map((e) => extBrowserId.get(e)).join(", ");
           ws.send(JSON.stringify({ type: "tool_result", responseToRequestId: rid, payload: { error: `Browser "${targetBrowserId}" is not connected. Connected: ${connected}` } }));
-          requestToController.delete(rid);
         } else {
+          requestToController.set(rid, ws);
           requestToExtension.set(rid, targetExt);
           extActiveRequests.set(targetExt, (extActiveRequests.get(targetExt) || 0) + 1);
           
@@ -387,19 +396,9 @@ wss.on("connection", (ws, req) => {
 
           
 
-          setTimeout(() => {
-            if (requestToExtension.has(rid) && requestToExtension.get(rid) === targetExt) {
-              requestToExtension.delete(rid);
-              requestToController.delete(rid);
-              requestToName.delete(rid);
-              const count = (extActiveRequests.get(targetExt) || 0) - 1;
-              extActiveRequests.set(targetExt, Math.max(0, count));
-              if (pendingResults.has(rid)) {
-                pendingResults.get(rid)({ payload: { error: `timeout (${Math.round(timeoutMs / 1000)}s)` } });
-                pendingResults.delete(rid);
-              }
-            }
-          }, timeoutMs);
+          requestTimers.set(rid, setTimeout(() => {
+            forgetRequest(rid);
+          }, timeoutMs));
         }
         break;
       }
@@ -418,27 +417,12 @@ wss.on("connection", (ws, req) => {
 
         
 
-        const ctrl = requestToController.get(rid);
-        requestToController.delete(rid);
-
         // Never broadcast an orphaned response or a local REPL result.
-        if (ctrl) safeSend(ctrl, { ...msg, allowRecording: recordableExtensions.has(ws) });
-
-        
-
-        const extForReq = requestToExtension.get(rid);
-        requestToExtension.delete(rid);
-        if (extForReq) {
-          const count = (extActiveRequests.get(extForReq) || 0) - 1;
-          extActiveRequests.set(extForReq, Math.max(0, count));
-        }
-
-        
-
-        if (recordableExtensions.has(ws) && requestToName.has(rid)) {
-          recordToolResult(msg, requestToName.get(rid));
-        }
-        requestToName.delete(rid);
+        const ctrl = requestToController.get(rid);
+        const allowRecording = isRecording() && recordableExtensions.has(ws) && requestToName.has(rid);
+        if (ctrl) safeSend(ctrl, { ...msg, allowRecording });
+        if (allowRecording) recordToolResult(msg, requestToName.get(rid));
+        forgetRequest(rid);
         if (pendingResults.has(rid)) {
           pendingResults.get(rid)(msg);
           pendingResults.delete(rid);
@@ -460,13 +444,7 @@ wss.on("connection", (ws, req) => {
     extBrowserId.delete(ws);
     
 
-    for (const [rid, ext] of requestToExtension) {
-      if (ext === ws) {
-        requestToExtension.delete(rid);
-        requestToController.delete(rid);
-        requestToName.delete(rid);
-      }
-    }
+    forgetExtensionRequests(ws);
     
 
     for (const [rid, ctrl] of requestToController) {
@@ -501,7 +479,7 @@ import { createInterface } from "readline";
 
 const REPL_ENABLED = process.stdin.isTTY;
 let rl;
-let reqCounter = 0;
+
 
 if (REPL_ENABLED) {
   rl = createInterface({
@@ -609,7 +587,7 @@ Commands:
     }
 
     const { name, args } = builder();
-    const rid = String(++reqCounter);
+    const rid = randomUUID();
     toolCall = {
       type: "tool_call",
       requestId: rid,
@@ -623,6 +601,7 @@ Commands:
       setTimeout(() => {
         if (pendingResults.has(rid)) {
           pendingResults.delete(rid);
+          forgetRequest(rid);
           resolve({ payload: { error: "timeout (30s)" } });
         }
       }, 30000);

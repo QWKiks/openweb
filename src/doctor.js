@@ -15,7 +15,7 @@ export async function diagnose({ smoke = true, updates = false } = {}) {
   let client;
   try {
     client = await connectController();
-    add("Daemon", true, `Authenticated at ${daemonURL()}; version ${client.status.version || "legacy"}, protocol ${client.status.protocolVersion ?? 1}`);
+    add("Daemon", true, `Authenticated at ${new URL(daemonURL()).origin}; version ${client.status.version || "legacy"}, protocol ${client.status.protocolVersion ?? 1}`);
     const browsers = client.status.browsers;
     // Old daemons have no browser metadata; the tool roundtrip still proves readiness.
     if (browsers) add("Extension", browsers.length > 0, browsers.length ? browsers.map((browser) => typeof browser === "string" ? browser : `${browser.browserId} (${browser.version})`).join(", ") : "No browser connected", "Load the OpenWeb extension and keep the browser open; it connects automatically");

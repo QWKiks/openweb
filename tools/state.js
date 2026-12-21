@@ -357,10 +357,13 @@ export class StateTool {
     if (current.incognito !== false) {
       throw new Error("Cannot save site state from a private tab or a tab with unknown privacy.");
     }
+    const origin = new URL(current.url).origin;
+    if (origin === "null") throw new Error("Cannot save site state without a site origin.");
     await attach(current.id);
     const { cookies } = await sendTabCommand(current.id, "Network.getCookies", { urls: [current.url] });
     const storageResult = await sendTabCommand(current.id, "Runtime.evaluate", {
       expression: `(() => {
+        if (location.origin !== ${JSON.stringify(origin)}) throw new Error("Site changed during save");
         const read = (s) => Object.fromEntries(Array.from({ length: s.length }, (_, i) => [s.key(i), s.getItem(s.key(i))]));
         return { localStorage: read(localStorage), sessionStorage: read(sessionStorage) };
       })()`,
@@ -375,6 +378,8 @@ export class StateTool {
     const storage = storageResult.result.value || { localStorage: {}, sessionStorage: {} };
 
     const sessionData = {
+      origin,
+      incognito: false,
       cookies: cookies || [],
       localStorage: storage.localStorage || {},
       sessionStorage: storage.sessionStorage || {},
@@ -382,7 +387,7 @@ export class StateTool {
 
     
 
-    await chrome.storage.local.set({ [AUTH_STORAGE_KEY]: { ...sessionData, incognito: false } });
+    await chrome.storage.local.set({ [AUTH_STORAGE_KEY]: sessionData });
 
     return {
       success: true,
@@ -400,13 +405,17 @@ export class StateTool {
     if (!activeSession) {
       const data = await chrome.storage.local.get(AUTH_STORAGE_KEY);
       activeSession = data[AUTH_STORAGE_KEY];
-      if (activeSession) requireNormalSnapshot(activeSession);
     }
 
     if (!activeSession) {
       throw new Error("state (all-load): no session provided and no saved session found.");
     }
 
+    requireNormalSnapshot(activeSession);
+    const current = await chrome.tabs.get(tab.id);
+    if (current.incognito !== false || !activeSession.origin || activeSession.origin !== new URL(current.url).origin) {
+      throw new Error("Restore site state in a normal tab on the original site.");
+    }
     const { cookies, localStorage: localData, sessionStorage: sessionDataStore } = activeSession;
 
     await attach(tab.id);
@@ -440,6 +449,7 @@ export class StateTool {
       const storageResult = await sendTabCommand(tab.id, "Runtime.evaluate", {
         expression: `(() => {
           try {
+            if (location.origin !== ${JSON.stringify(activeSession.origin)}) throw new Error("Site changed during restore");
             const local = ${escapedLocal};
             const session = ${escapedSession};
 

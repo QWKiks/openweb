@@ -35,6 +35,7 @@
   "devSaved": { "message": "Saved — reconnecting…" },
   "devUrlEmpty": { "message": "URL cannot be empty" },
   "devUrlInvalid": { "message": "Invalid URL format" },
+  "devLocalEndpointOnly": { "message": "This browser build only allows ws://127.0.0.1:10086." },
   "devUrlWrongProtocol": { "message": "Use wss:// for remote servers. Only local loopback addresses can use ws://." },
   "devTrustWarningTitle": { "message": "This server will gain control of your browser" },
   "devTrustWarningBody": { "message": "This server can read pages and cookies, run JavaScript in tabs and control the browser. Results may reach an external AI provider through your client. Connect only to a trusted server." },

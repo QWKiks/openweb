@@ -42,6 +42,7 @@ process.on('uncaughtException', (err) => { startupLog('UNCAUGHT EXCEPTION:', err
 process.on('unhandledRejection', (err) => { startupLog('UNHANDLED REJECTION:', err); });
 
 const DAEMON_URL = daemonURL();
+const DAEMON_ORIGIN = new URL(DAEMON_URL).origin;
 const DEBUG = process.env.OPENWEB_DEBUG === "1" || process.env.OPENWEB_DEBUG === "true";
 
 let currentLogLevel = "info";
@@ -178,14 +179,14 @@ async function connectToDaemon(start = true) {
 
 function openDaemonConnection() {
   return new Promise((resolve, reject) => {
-    logInfo("Connecting to daemon at", DAEMON_URL);
+    logInfo("Connecting to daemon at", DAEMON_ORIGIN);
     logDebug("DEBUG mode enabled");
 
     const socket = new WebSocket(DAEMON_URL);
     ws = socket;
 
     const timeout = setTimeout(() => {
-      logError("Connection timeout (5s) to", DAEMON_URL);
+      logError("Connection timeout (5s) to", DAEMON_ORIGIN);
       socket.close();
       reject(new Error("Connection timeout (5s)"));
     }, 5000);
@@ -482,7 +483,7 @@ server.setRequestHandler(ListResourcesRequestSchema, async () => ({
 }));
 
 server.setRequestHandler(ReadResourceRequestSchema, async (request) => {
-  return readResource(request.params.uri, { ws, pendingCalls, TOOLS, DAEMON_URL });
+  return readResource(request.params.uri, { ws, pendingCalls, TOOLS, DAEMON_URL: DAEMON_ORIGIN });
 });
 
 server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({
@@ -666,7 +667,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
     if (!ws || ws.readyState !== WebSocket.OPEN || !daemonRegistered) {
       try { await connectToDaemon(); } catch (error) { return fail(`Daemon is not ready: ${error.message}`); }
     }
-    if (!daemonRegistered) return fail(`daemon disconnected (${DAEMON_URL}). Start it with: openweb daemon start`);
+    if (!daemonRegistered) return fail(`daemon disconnected (${DAEMON_ORIGIN}). Start it with: openweb daemon start`);
     const health = new URL(DAEMON_URL);
     const browsers = health.protocol === "ws:" && isLoopback(health.hostname)
       ? await fetch(`http://${health.hostname}:${Number(health.port || 80) + 1}/health`, {
@@ -675,7 +676,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           .then((r) => r.json()).then((h) => h.browsers, () => null)
       : null;
     const list = browsers ? (browsers.length ? browsers.join(", ") : "none: open the extension") : "unknown";
-    return successResult(`daemon authenticated at ${DAEMON_URL}\nversion: ${daemonInfo.version || "legacy"}; protocol: ${daemonInfo.protocolVersion ?? 1}\nbrowsers: ${list}`);
+    return successResult(`daemon authenticated at ${DAEMON_ORIGIN}\nversion: ${daemonInfo.version || "legacy"}; protocol: ${daemonInfo.protocolVersion ?? 1}\nbrowsers: ${list}`);
   }
 
   // the extension cannot see the file system: a wrong path would otherwise "succeed"
@@ -759,7 +760,7 @@ if (transport === "sse") {
   const stdioTransport = new StdioServerTransport();
   server.connect(stdioTransport);
   console.error("[mcp] OpenWeb MCP server running (stdio transport)");
-  console.error("[mcp] Daemon URL:", DAEMON_URL);
+  console.error("[mcp] Daemon URL:", DAEMON_ORIGIN);
 }
 
 notifyUpdate();
