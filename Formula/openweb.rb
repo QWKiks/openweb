@@ -2,7 +2,7 @@ class Openweb < Formula
   desc "Local browser automation daemon and MCP server for AI agents"
   homepage "https://github.com/QWKiks/openweb"
   url "https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.3/openweb-1.8.0-beta.3.tgz"
-  sha256 "754438d18f1d98d6163648dcf9d716d48124a8a63f2f544bf06a46d0f4d65b14"
+  sha256 "5e572b1edc8f02a53216573a43bd3d704cf1a1ff5e3b8aa0809042c4c28103e1"
   version "1.8.0-beta.3"
   license "GPL-3.0-or-later"
 
