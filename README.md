@@ -5,7 +5,7 @@
 MCP server and browser extension for AI agents. Control Chrome, Firefox, and Edge from Claude Code, Cursor, Windsurf, OpenCode, Codex, or any MCP-compatible tool through CDP.
 
 [![GitHub tag](https://img.shields.io/github/v/tag/QWKiks/openweb?label=latest%20tag)](https://github.com/QWKiks/openweb/releases)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.13.0-339933?logo=node.js&logoColor=white)](https://github.com/QWKiks/openweb/blob/v1.8.0-beta.2/package.json)
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.13.0-339933?logo=node.js&logoColor=white)](https://github.com/QWKiks/openweb/blob/v1.8.0-beta.3/package.json)
 [![License](https://img.shields.io/github/license/QWKiks/openweb)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/QWKiks/openweb)](https://github.com/QWKiks/openweb/stargazers)
 
@@ -40,7 +40,9 @@ Browser
 
 ## Quick Start
 
-> **Firefox Desktop 140+** — [Download the Mozilla-signed XPI for OpenWeb 1.8.0-beta.2](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.2/openweb-1.8.0-beta.2-firefox.xpi). In Firefox, open `about:addons`, click the gear icon, choose **Install Add-on From File…** and select the XPI. Confirm installation. The extension stays installed after Firefox restarts.
+> **Firefox Desktop 140+** — [Download the Mozilla-signed XPI for OpenWeb 1.8.0-beta.3](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.3/openweb-1.8.0-beta.3-firefox.xpi). In Firefox, open `about:addons`, click the gear icon, choose **Install Add-on From File…** and select the XPI. Confirm installation. The extension stays installed after Firefox restarts.
+>
+> For the private browsing fixes, [update the MCP server and daemon to beta.3](https://github.com/QWKiks/openweb/blob/v1.8.0-beta.3/README.md) as well. See the [migration guide](https://github.com/QWKiks/openweb/blob/v1.8.0-beta.3/docs/firefox.md) before restoring saved sessions.
 
 ### Installation
 

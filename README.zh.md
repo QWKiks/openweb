@@ -20,7 +20,9 @@ Chrome 扩展
 
 ## 快速开始
 
-> **Firefox 桌面版 140 及以上版本** — [下载经 Mozilla 签名的 OpenWeb 1.8.0-beta.2 XPI 文件](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.2/openweb-1.8.0-beta.2-firefox.xpi)。在 Firefox 中打开 `about:addons`，点击齿轮图标，选择“从文件安装附加组件…”，选中 XPI 文件并确认安装。重启 Firefox 后扩展仍会保留。
+> **Firefox 桌面版 140 及以上版本** — [下载经 Mozilla 签名的 OpenWeb 1.8.0-beta.3 XPI 文件](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.3/openweb-1.8.0-beta.3-firefox.xpi)。在 Firefox 中打开 `about:addons`，点击齿轮图标，选择“从文件安装附加组件…”，选中 XPI 文件并确认安装。重启 Firefox 后扩展仍会保留。
+>
+> 请同时[将 MCP 服务和守护进程更新至 beta.3](https://github.com/QWKiks/openweb/blob/v1.8.0-beta.3/README.zh.md)，以启用隐私浏览修复。恢复会话前请阅读[升级说明](https://github.com/QWKiks/openweb/blob/v1.8.0-beta.3/docs/firefox.md)。
 
 ### 安装方法
 

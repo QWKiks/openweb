@@ -20,7 +20,9 @@ MCP-сервер (mcp-server.js)
 
 ## Быстрый старт
 
-> **Firefox для компьютера 140 и новее** — [Скачайте подписанный Mozilla файл XPI для OpenWeb 1.8.0-beta.2](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.2/openweb-1.8.0-beta.2-firefox.xpi). В Firefox откройте `about:addons`, нажмите на шестерёнку, выберите «Установить дополнение из файла…» и укажите XPI. Подтвердите установку. Расширение сохранится после перезапуска Firefox.
+> **Firefox для компьютера 140 и новее** — [Скачайте подписанный Mozilla файл XPI для OpenWeb 1.8.0-beta.3](https://github.com/QWKiks/openweb/releases/download/v1.8.0-beta.3/openweb-1.8.0-beta.3-firefox.xpi). В Firefox откройте `about:addons`, нажмите на шестерёнку, выберите «Установить дополнение из файла…» и укажите XPI. Подтвердите установку. Расширение сохранится после перезапуска Firefox.
+>
+> Чтобы исправления приватного режима работали, [обновите MCP-сервер и демон до beta.3](https://github.com/QWKiks/openweb/blob/v1.8.0-beta.3/README.ru.md). Перед восстановлением сессий прочитайте [инструкцию по переходу](https://github.com/QWKiks/openweb/blob/v1.8.0-beta.3/docs/firefox.md).
 
 ### Установка
 
