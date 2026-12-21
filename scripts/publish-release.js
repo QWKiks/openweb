@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runNpm } from "../src/npm.js";
@@ -27,7 +27,14 @@ if (process.env.GITHUB_ACTIONS !== "true" || process.env.GITHUB_REF !== `refs/ta
 
 const gh = (args) => execFileSync("gh", args, { cwd: ROOT, env: process.env, stdio: "inherit" });
 gh(["release", "create", info.tag, "--verify-tag", "--draft", "--title", info.tag, "--generate-notes", ...(info.prerelease ? ["--prerelease"] : [])]);
-gh(["release", "upload", info.tag, ...readdirSync(OUT).sort().map((name) => join(OUT, name))]);
+// Keep the unsigned Firefox input in the CI artifact for Mozilla review.
+// Only the signed XPI should be attached to a public release.
+const unsignedFirefox = `openweb-${info.version}-firefox.zip`;
+const assets = readdirSync(OUT).filter(name => name !== unsignedFirefox).sort();
+const checksumPath = join(OUT, "SHA256SUMS");
+const sums = readFileSync(checksumPath, "utf8").split("\n").filter(line => !line.endsWith(`  ${unsignedFirefox}`));
+writeFileSync(checksumPath, sums.join("\n"));
+gh(["release", "upload", info.tag, ...assets.map((name) => join(OUT, name))]);
 if (!githubOnly) {
   await runNpm(["publish", artifact, "--ignore-scripts", "--access", "public", "--provenance", "--tag", info.distTag], { cwd: ROOT, inherit: true });
 } else {
